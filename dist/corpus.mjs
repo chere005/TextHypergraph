@@ -1,26 +1,24 @@
 import { buildGraph, cvPattern, matchCV } from './engine.mjs';
 import { filterSequences, indexSequences, readWindow, windowLengths } from './corpus-sequences.mjs';
+import { createScrollList } from './corpus-scroll.mjs';
 import { corpusLink, facsimileLink } from './source-links.mjs';
 
 const $ = id => document.getElementById(id);
 const format = new Intl.NumberFormat();
-const pageSize = 9;
 const qualities = [['structured', 'Structured'], ['partial', 'Partial'], ['fragment', 'Fragment']];
 let graph;
 let lexicon;
 let sequenceIndex;
 let sequenceView = 'relations';
 let sequenceLength = 0;
-let sequencePage = 0;
 let sequenceKeys = [];
+let selectedSequence;
 let wordResults = [];
 let sampleId;
-let wordPage = 0;
 let selectedWord = -1;
-let positionBand = -1;
 const syntax = {
-  view: 'observed', quality: '', page: 0, pattern: '',
-  catalogPage: 0, observedPattern: '', request: 0,
+  view: 'observed', quality: '', pattern: '', observedPattern: '',
+  catalogRows: [], rows: [], activeIndex: -1, request: 0,
 };
 
 function element(tag, text, className) {
@@ -67,27 +65,8 @@ function setSelection(list, key) {
   for (const control of list.querySelectorAll('button')) control.setAttribute('aria-pressed', String(control.dataset.key === String(key)));
 }
 
-function firstPage(items, page) {
-  const start = page * pageSize;
-  return items.slice(start, start + pageSize);
-}
-
-function pager(section, page, count, noun) {
-  const start = Math.min(page * pageSize, count);
-  status(section + '-status', count ? `${format.format(start + 1)}–${format.format(Math.min(start + pageSize, count))} of ${format.format(count)} ${noun}` : `No ${noun} found.`);
-  $(section + '-prev').disabled = page === 0;
-  $(section + '-next').disabled = start + pageSize >= count;
-  const jump = $(section + '-page');
-  if (jump) {
-    jump.max = Math.max(1, Math.ceil(count / pageSize));
-    jump.value = page + 1;
-    jump.disabled = jump.max === '1';
-  }
-}
-
-function readPage(input) {
-  const page = Math.trunc(Number(input.value));
-  return Math.min(Number(input.max), Math.max(1, page)) - 1;
+function resultCount(id, count, noun, singular = noun.slice(0, -1)) {
+  status(id, count ? `${format.format(count)} ${count === 1 ? singular : noun}` : `No ${noun} found.`);
 }
 
 function downloadResults(name, rows) {
@@ -111,6 +90,7 @@ function rankedRow(list, key, label, count, maximum, picked, select, shape) {
   const control = button(undefined, 'corpus-bar');
   const title = element('span', undefined, 'corpus-bar-text');
   title.append(element('span', label));
+  title.title = label;
   if (shape) title.append(element('code', shape));
   control.dataset.key = key;
   const detailId = list.id.replace('-list', '-detail');
@@ -122,7 +102,7 @@ function rankedRow(list, key, label, count, maximum, picked, select, shape) {
     revealEvidence(detailId);
   });
   item.append(control);
-  list.append(item);
+  return item;
 }
 
 function sourcePosition(first) {
@@ -184,14 +164,16 @@ function changeSequenceView(view, label) {
   $('window-note').textContent = view === 'windows'
     ? 'Every occurrence, in source order.' : 'Distinct ordered sequences, ranked by frequency.';
   drawWindowChart();
-  drawSequences(true);
+  drawSequences();
 }
 
 function selectSequence(key) {
+  selectedSequence = key;
   const list = $('relation-list');
   const detail = $('relation-detail');
   setSelection(list, key);
   detail.replaceChildren();
+  detail.scrollTop = 0;
   if (key === undefined) {
     detail.append(element('p', 'No sequences match these filters.', 'muted'));
     return;
@@ -213,40 +195,42 @@ function selectSequence(key) {
   detail.append(switchView);
 }
 
-function windowRow(list, key) {
+function windowRow(key) {
   const { start, relation } = readWindow(sequenceIndex, key);
   const item = element('li');
   const control = button(undefined, 'corpus-bar corpus-window-row');
   control.dataset.key = key;
   control.setAttribute('aria-controls', 'relation-detail');
-  control.append(element('span', sequenceIndex.labels[relation]), element('small', locationLabel(sourcePosition(start))));
+  control.setAttribute('aria-pressed', String(key === selectedSequence));
+  const label = element('span', sequenceIndex.labels[relation]);
+  label.title = label.textContent;
+  control.append(label, element('small', locationLabel(sourcePosition(start))));
   control.addEventListener('click', () => {
     selectSequence(key);
     revealEvidence('relation-detail');
   });
   item.append(control);
-  list.append(item);
+  return item;
 }
 
-function drawSequences(reset = false) {
-  if (reset) {
-    sequencePage = 0;
-    sequenceKeys = filterSequences(sequenceIndex, { length:sequenceLength, query:$('relation-search').value,
-      exact:$('relation-exact').checked, view:sequenceView });
-  }
-  const visible = firstPage(sequenceKeys, sequencePage);
+const sequenceResults = createScrollList($('relation-list'), index => {
+  const key = sequenceKeys[index];
+  if (sequenceView === 'windows') return windowRow(key);
+  return rankedRow($('relation-list'), key, sequenceIndex.labels[key], graph.edges[key][1],
+    graph.edges[sequenceKeys[0]][1], selectedSequence, selectSequence);
+});
+
+function drawSequences() {
+  sequenceKeys = filterSequences(sequenceIndex, { length:sequenceLength, query:$('relation-search').value,
+    exact:$('relation-exact').checked, view:sequenceView });
   const list = $('relation-list');
-  list.replaceChildren();
   const noun = sequenceView === 'windows' ? 'observed windows' : 'ordered relations';
   list.setAttribute('aria-label', noun);
-  for (const key of visible) {
-    if (sequenceView === 'windows') windowRow(list, key);
-    else rankedRow(list, key, sequenceIndex.labels[key], graph.edges[key][1],
-      graph.edges[sequenceKeys[0]][1], visible[0], selectSequence);
-  }
-  pager('relation', sequencePage, sequenceKeys.length, noun);
+  selectedSequence = sequenceKeys[0];
+  sequenceResults.setRows(sequenceKeys.length);
+  resultCount('relation-status', sequenceKeys.length, noun);
   $('sequence-download').disabled = !sequenceKeys.length;
-  selectSequence(visible[0]);
+  selectSequence(selectedSequence);
 }
 
 function drawWindowChart() {
@@ -262,19 +246,19 @@ function drawWindowChart() {
     control.addEventListener('click', () => {
       sequenceLength = length;
       setSelection(chart, length);
-      drawSequences(true);
+      drawSequences();
     });
     chart.append(control);
   }
   setSelection(chart, sequenceLength);
 }
 
-function selectWord(index, band = -1) {
+function selectWord(index) {
   selectedWord = index;
-  positionBand = band;
   setSelection($('word-list'), index);
   const detail = $('word-detail');
   detail.replaceChildren();
+  detail.scrollTop = 0;
   if (index < 0) {
     detail.append(element('p', 'No spellings match this selection.', 'muted'));
     return;
@@ -290,6 +274,7 @@ function selectWord(index, band = -1) {
   chart.setAttribute('aria-label', 'Occurrence counts in 10 equal portions of the text');
   const maximum = Math.max(...bins.map(bin => bin.length));
   const examples = element('div');
+  let positionBand = -1;
   const renderBand = chosen => {
     positionBand = chosen;
     setSelection(chart, chosen);
@@ -310,34 +295,33 @@ function selectWord(index, band = -1) {
     chart.append(control);
   }
   detail.append(chart, examples);
-  renderBand(band);
+  renderBand(-1);
 }
 
-function drawWords(reset = false) {
+const vocabularyResults = createScrollList($('word-list'), index => {
+  const { id, word, count, shape } = wordResults[index];
+  return rankedRow($('word-list'), id, word, count, wordResults[0].count, selectedWord, selectWord, shape);
+});
+
+function drawWords() {
   const query = $('word-search').value.trim();
   const search = graph.tokenizer === 'eva' ? query : query.toLocaleLowerCase('en');
   const pattern = $('shape-search').value.trim().toUpperCase();
-  const list = $('word-list');
-  list.replaceChildren();
   setSelection($('shape-list'), pattern);
   if (pattern && !/^[CV?*]+$/.test(pattern)) {
     wordResults = [];
     $('word-download').disabled = true;
-    pager('word', 0, 0, 'spellings');
+    vocabularyResults.setRows(0);
     status('word-status', 'Use C, V, ? and * for a letter pattern.', true);
     selectWord(-1);
     return;
   }
   wordResults = lexicon.filter(item => (!search || item.word.includes(search)) && (!pattern || matchCV(item.word, pattern)));
-  const visible = firstPage(wordResults, wordPage);
-  if (reset || !visible.some(item => item.id === selectedWord)) {
-    selectedWord = visible[0]?.id ?? -1;
-    positionBand = -1;
-  }
-  for (const {id, word, count, shape} of visible) rankedRow(list, id, word, count, wordResults[0].count, selectedWord, selectWord, shape);
-  pager('word', wordPage, wordResults.length, pattern === 'CVC' ? 'CVC forms' : 'spellings');
+  selectedWord = wordResults[0]?.id ?? -1;
+  vocabularyResults.setRows(wordResults.length);
+  resultCount('word-status', wordResults.length, pattern === 'CVC' ? 'CVC forms' : 'spellings');
   $('word-download').disabled = !wordResults.length;
-  selectWord(selectedWord, positionBand);
+  selectWord(selectedWord);
 }
 
 function drawShapeChart() {
@@ -352,8 +336,7 @@ function drawShapeChart() {
     control.setAttribute('aria-label', `${shape}, ${format.format(count)} spellings`);
     control.addEventListener('click', () => {
       $('shape-search').value = $('shape-search').value === shape ? '' : shape;
-      wordPage = 0;
-      drawWords(true);
+      drawWords();
     });
     chart.append(control);
   }
@@ -369,7 +352,6 @@ function drawSyntaxChart() {
     control.addEventListener('click', () => {
       syntax.quality = syntax.quality === key ? '' : key;
       for (const child of chart.children) child.setAttribute('aria-pressed', String(syntax.quality === key && child === control));
-      syntax.catalogPage = 0;
       setSyntaxView(syntax.view);
     });
     chart.append(control);
@@ -388,10 +370,10 @@ function treeNode(node) {
   return item;
 }
 
-function showTree(row, index) {
-  setSelection($('syntax-list'), index);
+function showTree(row) {
   const detail = $('syntax-detail');
   detail.replaceChildren();
+  detail.scrollTop = 0;
   const tree = element('ul', undefined, 'tree');
   tree.append(treeNode(row.node));
   const source = graph.sentences[row.sentence];
@@ -403,43 +385,28 @@ function showTree(row, index) {
     tree);
 }
 
-function drawSyntaxCatalog({ catalogRows, catalogTotal, observedPattern, maximum }) {
+function drawSyntaxCatalog({ catalogRows, catalogKey, observedPattern }) {
   syntax.observedPattern = observedPattern;
-  const list = $('syntax-catalog-list');
-  const key = JSON.stringify(catalogRows);
-  if (list.dataset.renderKey !== key) {
-    list.dataset.renderKey = key;
-    list.replaceChildren();
-    for (const { pattern, count } of catalogRows) {
-      const item = element('li');
-      const control = button(undefined, 'corpus-bar');
-      control.dataset.key = pattern;
-      control.setAttribute('aria-controls', 'syntax-matches');
-      control.append(element('code', pattern, 'syntax-production'), element('small', format.format(count)), meter(count, maximum));
-      control.addEventListener('click', () => {
-        syntax.observedPattern = pattern;
-        syntax.page = 0;
-        requestSyntax();
-        revealEvidence('syntax-matches');
-      });
-      item.append(control);
-      list.append(item);
-    }
+  if (catalogRows) {
+    syntax.catalogRows = catalogRows;
+    syntax.catalogKey = catalogKey;
+    syntaxCatalogList.setRows(catalogRows.length);
+    resultCount('syntax-catalog-status', catalogRows.length, 'patterns', 'pattern');
   }
-  setSelection(list, observedPattern);
+  setSelection($('syntax-catalog-list'), observedPattern);
   $('syntax-active-pattern').textContent = observedPattern;
-  pager('syntax-catalog', syntax.catalogPage, catalogTotal, catalogTotal === 1 ? 'pattern' : 'patterns');
-  $('syntax-catalog-pager').hidden = false;
 }
 
-function renderSyntax({ id, total, rows, coverage, error, ...catalog }) {
+function renderSyntax({ id, inspect, row, rows, coverage, error, ...catalog }) {
   if (id !== syntax.request) return;
+  if (inspect !== undefined) {
+    if (inspect === syntax.activeIndex) showTree(row);
+    return;
+  }
   $('syntax-submit').disabled = false;
   if (error) {
     status('syntax-status', error, true);
-    $('syntax-pager').hidden = true;
-    $('syntax-list').replaceChildren();
-    $('syntax-detail').replaceChildren(element('p', 'Select an occurrence to open its tree.', 'muted'));
+    clearSyntaxMatches('Select an occurrence to open its tree.');
     return;
   }
   if (!syntax.coverage) {
@@ -447,35 +414,75 @@ function renderSyntax({ id, total, rows, coverage, error, ...catalog }) {
     drawSyntaxChart();
   }
   if (syntax.view === 'observed') drawSyntaxCatalog(catalog);
-  const list = $('syntax-list');
-  list.replaceChildren();
-  for (const [index, match] of rows.entries()) {
-    const item = element('li');
-    const control = button(undefined, 'corpus-bar');
-    control.dataset.key = index;
-    control.setAttribute('aria-pressed', 'false');
-    const label = syntax.view === 'observed' ? `Sentence ${format.format(match.sentence + 1)}` : match.node.label;
-    control.append(element('span', match.node.text, 'syntax-passage'), element('small', label));
-    control.setAttribute('aria-controls', 'syntax-detail');
-    control.addEventListener('click', () => {
-      showTree(match, index);
-      revealEvidence('syntax-detail');
-    });
-    item.append(control);
-    list.append(item);
-  }
-  const noun = syntax.view === 'observed' ? 'occurrences' : syntax.view === 'sentences' ? 'sentences' : 'matches';
-  pager('syntax', syntax.page, total, noun);
-  $('syntax-pager').hidden = total <= pageSize;
-  if (rows.length) showTree(rows[0], 0);
+  syntax.rows = rows;
+  syntax.activeIndex = -1;
+  syntaxMatchList.setRows(rows.length);
+  const noun = syntax.view === 'observed' ? ['occurrences', 'occurrence'] : syntax.view === 'sentences' ? ['sentences', 'sentence'] : ['matches', 'match'];
+  resultCount('syntax-status', rows.length, ...noun);
+  if (rows.length) selectSyntaxMatch(0);
   else $('syntax-detail').replaceChildren(element('p', 'No tree matches this selection.', 'muted'));
 }
+
+function clearSyntaxMatches(message) {
+  syntax.rows = [];
+  syntax.activeIndex = -1;
+  syntaxMatchList.setRows(0);
+  $('syntax-detail').replaceChildren(element('p', message, 'muted'));
+}
+
+function selectSyntaxMatch(index) {
+  syntax.activeIndex = index;
+  setSelection($('syntax-list'), index);
+  syntax.worker.postMessage({ id:syntax.request, inspect:index });
+}
+
+const syntaxCatalogList = createScrollList($('syntax-catalog-list'), index => {
+  const { pattern, count } = syntax.catalogRows[index];
+  const item = element('li');
+  const control = button(undefined, 'corpus-bar');
+  control.dataset.key = pattern;
+  control.setAttribute('aria-pressed', String(pattern === syntax.observedPattern));
+  control.setAttribute('aria-controls', 'syntax-matches');
+  const label = element('code', pattern, 'syntax-production');
+  label.title = pattern;
+  control.append(label, element('small', format.format(count)),
+    meter(count, syntax.catalogRows[0].count));
+  control.addEventListener('click', () => {
+    if (pattern !== syntax.observedPattern) {
+      syntax.observedPattern = pattern;
+      setSelection($('syntax-catalog-list'), pattern);
+      requestSyntax();
+    }
+    revealEvidence('syntax-matches');
+  });
+  item.append(control);
+  return item;
+});
+
+const syntaxMatchList = createScrollList($('syntax-list'), index => {
+  const match = syntax.rows[index];
+  const item = element('li');
+  const control = button(undefined, 'corpus-bar');
+  control.dataset.key = index;
+  control.setAttribute('aria-pressed', String(index === syntax.activeIndex));
+  const label = syntax.view === 'observed' ? `Sentence ${format.format(match.sentence + 1)}` : match.label;
+  const passage = element('span', match.text);
+  passage.title = match.text;
+  control.append(passage, element('small', label));
+  control.setAttribute('aria-controls', 'syntax-detail');
+  control.addEventListener('click', () => {
+    selectSyntaxMatch(index);
+    revealEvidence('syntax-detail');
+  });
+  item.append(control);
+  return item;
+});
 
 function requestSyntax() {
   const init = !syntax.worker;
   $('syntax-submit').disabled = true;
-  for (const id of ['syntax-prev', 'syntax-next', 'syntax-page', 'syntax-catalog-prev', 'syntax-catalog-next', 'syntax-catalog-page']) $(id).disabled = true;
   status('syntax-status', init ? 'Analyzing English syntax…' : 'Loading results…');
+  clearSyntaxMatches('Loading tree…');
   if (init) {
     syntax.worker = new Worker(new URL('./corpus-syntax.mjs', import.meta.url), { type:'module' });
     syntax.worker.onmessage = event => renderSyntax(event.data);
@@ -489,7 +496,7 @@ function requestSyntax() {
     id: ++syntax.request, view: syntax.view, quality: syntax.quality,
     pattern: syntax.view === 'observed' ? syntax.observedPattern : syntax.pattern,
     query: $('syntax-catalog-search').value.toUpperCase().replace(/\s+/g, ''),
-    catalogOffset: syntax.catalogPage * pageSize, offset: syntax.page * pageSize, limit: pageSize,
+    catalogKey: syntax.catalogKey,
   };
   if (init) request.graph = { text:graph.text, tokens:graph.tokens, sentences:graph.sentences };
   syntax.worker.postMessage(request);
@@ -497,16 +504,13 @@ function requestSyntax() {
 
 function setSyntaxView(view) {
   syntax.view = view;
-  syntax.page = 0;
   $('syntax-layout').dataset.view = view;
   setSelection($('syntax-controls').querySelector('.syntax-switch'), view);
   if (view === 'search' && !syntax.pattern) {
     syntax.request++;
     $('syntax-submit').disabled = false;
     status('syntax-status', '');
-    $('syntax-list').replaceChildren();
-    $('syntax-pager').hidden = true;
-    $('syntax-detail').replaceChildren(element('p', 'Select a match to open its tree.', 'muted'));
+    clearSyntaxMatches('Select a match to open its tree.');
   } else requestSyntax();
 }
 
@@ -612,11 +616,8 @@ async function start() {
 
 $('view-relations').addEventListener('click', () => changeSequenceView('relations'));
 $('view-windows').addEventListener('click', () => changeSequenceView('windows'));
-$('relation-search').addEventListener('input', () => drawSequences(true));
-$('relation-exact').addEventListener('change', () => drawSequences(true));
-$('relation-prev').addEventListener('click', () => { sequencePage--; drawSequences(); });
-$('relation-next').addEventListener('click', () => { sequencePage++; drawSequences(); });
-$('relation-page').addEventListener('change', event => { sequencePage = readPage(event.target); drawSequences(); });
+$('relation-search').addEventListener('input', drawSequences);
+$('relation-exact').addEventListener('change', drawSequences);
 $('sequence-download').addEventListener('click', () => {
   const rows = sequenceKeys.map(key => {
     if (sequenceView === 'relations') {
@@ -631,10 +632,7 @@ $('sequence-download').addEventListener('click', () => {
   });
   downloadResults(sequenceView, rows);
 });
-for (const id of ['word-search', 'shape-search']) $(id).addEventListener('input', () => { wordPage = 0; drawWords(true); });
-$('word-prev').addEventListener('click', () => { wordPage--; drawWords(); });
-$('word-next').addEventListener('click', () => { wordPage++; drawWords(); });
-$('word-page').addEventListener('change', event => { wordPage = readPage(event.target); drawWords(); });
+for (const id of ['word-search', 'shape-search']) $(id).addEventListener('input', drawWords);
 $('word-download').addEventListener('click', () => {
   const name = $('shape-search').value.trim().toUpperCase() === 'CVC' ? 'cvc' : 'spellings';
   downloadResults(name, wordResults.map(({ word, count, shape }) => ({ word, count, shape })));
@@ -649,18 +647,7 @@ for (const control of $('syntax-controls').querySelectorAll('.syntax-switch butt
   control.addEventListener('click', () => setSyntaxView(control.dataset.view));
 }
 $('syntax-catalog-search').addEventListener('input', () => {
-  syntax.catalogPage = 0;
   syntax.observedPattern = '';
   setSyntaxView('observed');
 });
-for (const [section, key] of [['syntax', 'page'], ['syntax-catalog', 'catalogPage']]) {
-  const turnPage = page => {
-    syntax[key] = page;
-    if (key === 'catalogPage') syntax.page = 0;
-    requestSyntax();
-  };
-  $(section + '-prev').addEventListener('click', () => turnPage(syntax[key] - 1));
-  $(section + '-next').addEventListener('click', () => turnPage(syntax[key] + 1));
-  $(section + '-page').addEventListener('change', event => turnPage(readPage(event.currentTarget)));
-}
 start();

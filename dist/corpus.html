@@ -41,10 +41,10 @@
         <div class="corpus-results">
           <div class="corpus-search"><label for="relation-search">Find a sequence</label><input type="search" id="relation-search" spellcheck="false" autocomplete="off" placeholder="Filter by word"></div>
           <label class="corpus-check"><input id="relation-exact" type="checkbox"> Exact sequence</label>
+          <p class="status corpus-count" id="relation-status" role="status"></p>
           <ol class="corpus-bars" id="relation-list" aria-label="Ranked sequences"></ol>
-          <div class="corpus-pager"><p class="status" id="relation-status" role="status"></p><button type="button" id="relation-prev">Previous</button><label for="relation-page">Page <input id="relation-page" type="number" min="1" value="1" aria-label="Sequence results page"></label><button type="button" id="relation-next">Next</button></div>
         </div>
-        <div class="corpus-inspector" id="relation-detail" aria-live="polite"></div>
+        <div class="corpus-inspector" id="relation-detail" tabindex="0" aria-label="Sequence evidence" aria-live="polite"></div>
       </div>
     </section>
     <section class="panel corpus-section" id="vocabulary" aria-labelledby="vocab-heading">
@@ -57,10 +57,10 @@
           </div>
           <p class="status" id="shape-help">C consonant · V vowel · ? one letter · * any length</p>
           <div id="shape-list" class="shape-list" role="group" aria-label="Letter pattern shortcuts"></div>
+          <p class="status corpus-count" id="word-status" role="status"></p>
           <ol class="corpus-bars" id="word-list" aria-label="Ranked word spellings"></ol>
-          <div class="corpus-pager"><p class="status" id="word-status" role="status"></p><button type="button" id="word-prev">Previous</button><label for="word-page">Page <input id="word-page" type="number" min="1" value="1" aria-label="Vocabulary results page"></label><button type="button" id="word-next">Next</button></div>
         </div>
-        <div class="corpus-inspector" id="word-detail" aria-live="polite"></div>
+        <div class="corpus-inspector" id="word-detail" tabindex="0" aria-label="Spelling evidence" aria-live="polite"></div>
       </div>
     </section>
     <section class="panel corpus-section" id="grammar" aria-labelledby="grammar-heading">
@@ -75,8 +75,8 @@
         <div class="corpus-split syntax-layout" id="syntax-layout" data-view="observed">
           <div class="corpus-results" id="syntax-catalog">
             <div class="corpus-search"><label for="syntax-catalog-search">Filter observed patterns</label><input type="search" id="syntax-catalog-search" placeholder="S(NP,VP) or VP" spellcheck="false" autocomplete="off"></div>
+            <p class="status" id="syntax-catalog-status" role="status"></p>
             <ol class="corpus-bars" id="syntax-catalog-list" aria-label="Observed syntax patterns"></ol>
-            <div class="corpus-pager" id="syntax-catalog-pager" hidden><p class="status" id="syntax-catalog-status" role="status"></p><button type="button" id="syntax-catalog-prev">Previous</button><label for="syntax-catalog-page">Page <input id="syntax-catalog-page" type="number" min="1" value="1" aria-label="Syntax pattern results page"></label><button type="button" id="syntax-catalog-next">Next</button></div>
           </div>
           <div class="corpus-results" id="syntax-matches">
             <div id="syntax-occurrences"><h3>Occurrences</h3><code id="syntax-active-pattern"></code></div>
@@ -87,9 +87,8 @@
             </form>
             <p class="status" id="syntax-status" role="status"></p>
             <ol class="corpus-bars" id="syntax-list" aria-label="Syntax matches"></ol>
-            <div class="corpus-pager" id="syntax-pager" hidden><button type="button" id="syntax-prev">Previous</button><label for="syntax-page">Page <input id="syntax-page" type="number" min="1" value="1" aria-label="Syntax occurrence results page"></label><button type="button" id="syntax-next">Next</button></div>
           </div>
-          <div class="corpus-inspector" id="syntax-detail" aria-live="polite"><p class="muted">Select an occurrence to open its tree.</p></div>
+          <div class="corpus-inspector" id="syntax-detail" tabindex="0" aria-label="Syntax tree and source" aria-live="polite"><p class="muted">Select an occurrence to open its tree.</p></div>
         </div>
       </div>
     </section>
