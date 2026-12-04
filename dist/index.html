@@ -16,7 +16,7 @@
 <header class="top">
   <div class="shell top-inner">
     <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
-    <nav aria-label="Main"><a href="#workspace">Workspace</a><a href="#corpora">Corpus runs</a><a href="./compare.html">Compare</a></nav>
+    <nav aria-label="Main"><a href="#workspace">Workspace</a><a id="workspace-patterns" href="./patterns.html?mode=cv">Pattern graphs</a><a href="#corpora">Corpus runs</a><a href="./compare.html">Compare</a></nav>
   </div>
 </header>
 <main class="shell">
@@ -57,6 +57,8 @@
           <div id="graph-tip" class="graph-tip" hidden></div>
         </div>
         <div class="canvas-tools" role="group" aria-label="Graph view">
+          <label for="network-layout">Layout</label>
+          <select id="network-layout"><option value="force">Clusters</option><option value="rings">Rings</option><option value="layers">Layers</option><option value="grid">Grid</option></select>
           <button type="button" id="network-orbit" aria-pressed="false" disabled>Rotate</button>
           <button type="button" id="network-rotate-left" aria-label="Rotate left" disabled>↶</button>
           <button type="button" id="network-rotate-right" aria-label="Rotate right" disabled>↷</button>

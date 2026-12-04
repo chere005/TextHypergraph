@@ -1,7 +1,7 @@
 import { buildGraph, searchCV, cvPattern, walkGraph } from './engine.mjs';
 import { createNetwork } from './network.mjs';
 import { cvPresets, syntaxPresets } from './presets.mjs';
-import { corpusCountCell, corpusLink, facsimileLink, sourceLink } from './source-links.mjs';
+import { corpusCountCell, corpusLink, facsimileLink, patternSourceKey, readPatternSource, sourceLink } from './source-links.mjs';
 
 const $ = selector => document.querySelector(selector);
 const number = new Intl.NumberFormat('en');
@@ -9,6 +9,8 @@ const quantity = (count, single, plural = single + 's') => number.format(count) 
 const textInput = $('#source-text');
 const sampleControl = $('#sample');
 const formatControl = $('#text-format');
+const patternLink = $('#workspace-patterns');
+const layoutControl = $('#network-layout');
 const syntaxOption = $('#query-mode option[value="syntax"]');
 const buildStatus = $('#build-status');
 const queryStatus = $('#query-status');
@@ -41,6 +43,15 @@ const network = createNetwork({
   tooltip: $('#graph-tip'),
   onWord(word) { focusWord(word, false); },
 });
+
+function updatePatternLink() {
+  const sample = sampleControl.value || (textInput.value.trim() ? 'workspace' : '');
+  const query = new URLSearchParams();
+  if (sample) query.set('sample', sample);
+  query.set('mode', 'cv');
+  if (layoutControl.value !== 'force') query.set('layout', layoutControl.value);
+  patternLink.href = './patterns.html?' + query;
+}
 
 function focusWord(text, center = true) {
   if (!graph) return;
@@ -164,6 +175,7 @@ async function loadSample(id, navigate = false) {
     textInput.scrollTop = 0;
     sampleControl.value = sample.id;
     formatControl.value = sample.tokenizer || 'english';
+    updatePatternLink();
     sourceSegments = locations?.segments;
     const line = [sample.author, sample.description].filter(Boolean).join(' · ');
     const meta = $('#source-meta');
@@ -363,6 +375,11 @@ function showCorpora(runs) {
 async function init() {
   try {
     const params = new URLSearchParams(location.search);
+    const layout = params.get('layout');
+    if ([...layoutControl.options].some(option => option.value === layout)) {
+      layoutControl.value = layout;
+      network.setLayout(layout);
+    }
     const { samples: list } = await lookupJSON('./data/samples.json');
     samples = list;
     sampleControl.replaceChildren(new Option('Choose a corpus', ''),
@@ -371,7 +388,13 @@ async function init() {
     const runs = lookupJSON('./data/runs.json').then(showCorpora)
       .catch(error => status($('#corpus-status'), error.message, true));
     const requested = samples.find(sample => sample.id === params.get('sample'));
-    if (!textInput.value.trim() && samples.length) {
+    const custom = params.get('sample') === 'workspace' && readPatternSource();
+    if (!textInput.value.trim() && custom) {
+      textInput.value = custom.text;
+      formatControl.value = custom.tokenizer;
+      updatePatternLink();
+      await build();
+    } else if (!textInput.value.trim() && samples.length) {
       await loadSample((requested || samples[0]).id);
       const requestedMode = params.get('mode');
       if (requested && sampleControl.value === requested.id && [...mode.options]
@@ -392,15 +415,31 @@ async function init() {
 
 $('#word-form').addEventListener('submit', event => { event.preventDefault(); focusWord($('#find-word').value); });
 $('#clear-word').addEventListener('click', clearWord);
+patternLink.addEventListener('click', event => {
+  updatePatternLink();
+  if (sampleControl.value || !textInput.value.trim()) return;
+  try {
+    sessionStorage.setItem(patternSourceKey, JSON.stringify({ text:textInput.value, tokenizer:formatControl.value }));
+  } catch {
+    event.preventDefault();
+    try { sessionStorage.removeItem(patternSourceKey); } catch {}
+    status(buildStatus, 'Could not open the workspace text in Pattern graphs.', true);
+    $('#workspace').scrollIntoView();
+  }
+});
 $('#graph-form').addEventListener('submit', event => { event.preventDefault(); build(); });
 $('#query-form').addEventListener('submit', event => { event.preventDefault(); find(); });
 mode.addEventListener('change', updateMode);
-sampleControl.addEventListener('change', () => { if (sampleControl.value) loadSample(sampleControl.value); });
+sampleControl.addEventListener('change', () => {
+  updatePatternLink();
+  if (sampleControl.value) loadSample(sampleControl.value);
+});
 formatControl.addEventListener('change', () => {
   sampleId++;
   sampleControl.value = '';
   sourceSegments = undefined;
   $('#source-meta').replaceChildren();
+  updatePatternLink();
   if (textInput.value.trim()) build();
   else updateFormat();
 });
@@ -409,9 +448,16 @@ textInput.addEventListener('input', () => {
   sourceSegments = undefined;
   sampleControl.value = '';
   $('#source-meta').replaceChildren();
+  updatePatternLink();
 });
 $('#download').addEventListener('click', graphDownload);
+layoutControl.addEventListener('change', () => {
+  network.setLayout(layoutControl.value);
+  updatePatternLink();
+});
 $('#zoom-in').addEventListener('click', () => network.zoom(1.4));
 $('#zoom-out').addEventListener('click', () => network.zoom(1 / 1.4));
 $('#zoom-fit').addEventListener('click', network.fit);
+network.setLayout(layoutControl.value);
+updatePatternLink();
 init();

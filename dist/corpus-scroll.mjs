@@ -68,6 +68,15 @@ export function createScrollList(list, renderRow) {
     render();
   }
 
+  function reveal(index) {
+    if (index < 0 || index >= count || !rowHeight) return;
+    const top = index * rowHeight;
+    const bottom = top + rowHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    render();
+  }
+
   list.addEventListener('scroll', schedule, { passive:true });
   new ResizeObserver(render).observe(list);
   list.addEventListener('keydown', event => {
@@ -81,13 +90,9 @@ export function createScrollList(list, renderRow) {
     if (!Object.hasOwn(destinations, event.key)) return;
     event.preventDefault();
     const index = Math.max(0, Math.min(count - 1, destinations[event.key]));
-    const top = index * rowHeight;
-    const bottom = top + rowHeight;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
-    render();
+    reveal(index);
     mounted.get(index)?.querySelector('button').focus({ preventScroll:true });
   });
 
-  return { setRows };
+  return { setRows, reveal };
 }

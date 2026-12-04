@@ -55,7 +55,7 @@ self.onmessage = ({ data }) => {
     activeRows = quality ? matches.filter(row => row.quality === quality) : matches;
     response.rows = activeRows.map(({ sentence, node }) => {
       const text = node.text.length > 240 ? node.text.slice(0, 240).trimEnd() + '…' : node.text;
-      return { sentence, text, label:node.label };
+      return { sentence, start:node.start, text, label:node.label };
     });
     self.postMessage(response);
   } catch (error) {

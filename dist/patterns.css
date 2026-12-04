@@ -1,0 +1,35 @@
+.pattern-heading { display:grid; grid-template-columns:minmax(0,1fr) minmax(14rem,24rem); gap:1rem 2rem; align-items:end; }
+.pattern-source { display:grid; gap:.3rem; min-width:0; }
+.pattern-source select { width:100%; text-overflow:ellipsis; }
+.pattern-source a { font-size:.85rem; }
+.pattern-modes { display:flex; flex-wrap:wrap; gap:.45rem; margin-bottom:1rem; }
+.pattern-page button[aria-pressed='true'] { color:var(--mint); background:var(--mint-dark); border-color:var(--mint); }
+.pattern-workspace { display:grid; grid-template-columns:minmax(0,1.75fr) minmax(18rem,1fr); align-items:start; gap:1rem; margin-bottom:1rem; }
+.pattern-layout { display:flex; align-items:center; gap:.5rem; }
+.pattern-frame #network { height:clamp(360px,54vh,630px); }
+.pattern-frame .graph-load { color:#d9edf7; }
+.pattern-legend { display:flex; flex-wrap:wrap; align-items:center; column-gap:1.1rem; row-gap:.3rem; color:var(--muted); font-size:.82rem; }
+.pattern-legend span { display:inline-flex; align-items:center; gap:.42rem; }
+.pattern-legend i { display:inline-block; width:.56rem; height:.56rem; }
+.pattern-diamond { transform:rotate(45deg); background:#deae63; }
+.pattern-dot { border-radius:50%; background:#59b8c6; }
+.pattern-filters { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.65rem; }
+.pattern-filters select { width:100%; }
+.pattern-results .corpus-bars { --corpus-row-height:44px; max-height:clamp(12rem,30vh,18rem); }
+.pattern-results .corpus-bar code { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pattern-inspector { margin-top:.8rem; }
+.pattern-inspector > a { display:inline-block; font-size:.83rem; margin-top:.7rem; }
+.pattern-inspector h3 { font-family:ui-monospace,monospace; }
+.pattern-members { display:flex; flex-wrap:wrap; gap:.33rem; padding:0; margin:.4rem 0 0; list-style:none; }
+.pattern-members li { display:inline-flex; align-items:center; gap:.34rem; padding:.14rem .4rem; border:1px solid var(--stroke); border-radius:5px; font-family:ui-monospace,monospace; font-size:.82rem; }
+.pattern-members small { color:var(--muted); }
+.pattern-inspector .corpus-evidence { margin-top:.4rem; }
+@media(max-width:820px) {
+  .pattern-heading,.pattern-workspace { grid-template-columns:1fr; }
+  .pattern-source { max-width:30rem; }
+  .pattern-frame #network { height:clamp(325px,49vh,490px); }
+}
+@media(max-width:490px) {
+  .pattern-display .panel-head { gap:.55rem; }
+  .pattern-results .corpus-bars { max-height:13rem; }
+}

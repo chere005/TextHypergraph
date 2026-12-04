@@ -1,6 +1,8 @@
 import { createOrbitWires, orbitDistance } from './orbit-wires.mjs';
 
-export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
+const layouts = new Set(['force', 'rings', 'layers', 'grid']);
+
+export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMessage = 'No words in this text.' }) {
   const ctx = canvas.getContext('2d');
   const view = { width: 1, height: 1, density: 1 };
   const camera = { x: 0, y: 0, scale: 1, fit: 1 };
@@ -9,6 +11,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
   let model, positions, overview, worker, frame, drag, selected;
   let flat, spatial, rotated, wire, fallbackWires, pendingOrientation;
   let orbitEnabled = false;
+  let layout = 'force';
   let selfLinks = [];
   let trace = [];
   const ink = ['#526799', '#6f9fd0', '#78bfcb', '#a3eee2'];
@@ -47,7 +50,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
     const painter = buffer.getContext('2d');
     const scale = buffer.width / (extent * 2);
     painter.setTransform(scale, 0, 0, scale, buffer.width / 2, buffer.height / 2);
-    const paths = makePaths(true);
+    const paths = makePaths(!model.nodeKinds);
     ink.forEach((color, index) => {
       painter.strokeStyle = color;
       painter.globalAlpha = model.words.length < 120 ? 0.48 + index * 0.12 : 0.19 + index * 0.12;
@@ -59,6 +62,10 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
 
   function drawTrace() {
     if (trace.length < 2) return;
+    if (trace.incidence) {
+      drawIncidenceTrace();
+      return;
+    }
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#eacb90';
     ctx.lineJoin = 'round';
@@ -81,6 +88,41 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  }
+
+  function drawIncidenceTrace() {
+    const [x, y] = projected(trace[0]);
+    const members = new Map();
+    for (let order = 1; order < trace.length; order++) {
+      const member = trace[order];
+      if (!members.has(member)) members.set(member, []);
+      members.get(member).push(order);
+    }
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#eacb90';
+    ctx.beginPath();
+    for (const member of members.keys()) {
+      const [mx, my] = projected(member);
+      ctx.moveTo(x, y);
+      ctx.lineTo(mx, my);
+    }
+    ctx.stroke();
+    ctx.font = '600 11px ui-monospace,monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#131424';
+    ctx.fillStyle = '#f2daad';
+    for (const [member, order] of members) {
+      const [mx, my] = projected(member);
+      const text = order.join(',');
+      const tx = (x + mx) / 2;
+      const ty = (y + my) / 2;
+      ctx.strokeText(text, tx, ty);
+      ctx.fillText(text, tx, ty);
+    }
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
   }
 
   function draw() {
@@ -108,16 +150,28 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
     const candidates = new Set(memberSet);
     const dots = new Path2D();
     const highlights = new Path2D();
+    const hubs = model.nodeKinds ? new Path2D() : null;
+    const activeHubs = hubs ? new Path2D() : null;
     const radiusScale = model.words.length < 120 ? 1 : Math.min(1, Math.sqrt(camera.scale / 0.35));
     for (const [index, [, occurrences]] of model.words.entries()) {
       const [x, y] = projected(index);
       if (x < -6 || x > width + 6 || y < -6 || y > height + 6) continue;
       const highlighted = memberSet.has(index);
-      const radius = highlighted ? 4.5 : (model.words.length < 120 ? 2.4 : Math.min(2.8, 0.75 + 0.28 * Math.log2(1 + occurrences)) * radiusScale);
-      const path = highlighted ? highlights : dots;
-      path.moveTo(x + radius, y);
-      path.arc(x, y, radius, 0, Math.PI * 2);
-      if (candidates.size < (model.words.length < 100 || camera.scale > camera.fit * 4 ? 52 : 12)) candidates.add(index);
+      if (model.nodeKinds?.[index] === 1) {
+        const radius = highlighted ? 7 : 5.5;
+        const path = highlighted ? activeHubs : hubs;
+        path.moveTo(x, y - radius);
+        path.lineTo(x + radius, y);
+        path.lineTo(x, y + radius);
+        path.lineTo(x - radius, y);
+        path.closePath();
+      } else {
+        const radius = highlighted ? 4.5 : model.nodeKinds ? 3.4 : (model.words.length < 120 ? 2.4 : Math.min(2.8, 0.75 + 0.28 * Math.log2(1 + occurrences)) * radiusScale);
+        const path = highlighted ? highlights : dots;
+        path.moveTo(x + radius, y);
+        path.arc(x, y, radius, 0, Math.PI * 2);
+      }
+      if (hubs || candidates.size < (model.words.length < 100 || camera.scale > camera.fit * 4 ? 52 : 12)) candidates.add(index);
     }
     ctx.fillStyle = '#a6e6e6';
     ctx.globalAlpha = trace.length ? 0.45 : 0.88;
@@ -125,6 +179,14 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
     ctx.fillStyle = '#f2daad';
     ctx.globalAlpha = 0.88;
     ctx.fill(highlights);
+    if (hubs) {
+      ctx.fillStyle = '#d5a66b';
+      ctx.globalAlpha = trace.length ? 0.6 : 0.94;
+      ctx.fill(hubs);
+      ctx.fillStyle = '#ffe4ac';
+      ctx.globalAlpha = 1;
+      ctx.fill(activeHubs);
+    }
     ctx.globalAlpha = 1;
     ctx.font = '600 12px ui-monospace,monospace';
     ctx.lineJoin = 'round';
@@ -132,15 +194,20 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
     for (const index of candidates) {
       const [x, y] = projected(index);
       if (x < -6 || x > width - 14 || y < 12 || y > height + 6) continue;
-      const word = model.words[index][0];
+      const [key, , display] = model.words[index];
+      const title = display ?? key;
+      const word = hubs && title.length > 28 ? title.slice(0, 27) + '…' : title;
       const labelWidth = ctx.measureText(word).width;
-      if (!memberSet.has(index) && labels.some(box => Math.abs(y - box.y) < 14 && x < box.right && x + labelWidth + 8 > box.left)) continue;
-      labels.push({ y, left: x, right: x + labelWidth + 8 });
+      const labelX = hubs ? Math.max(5, Math.min(x + 7, width - labelWidth - 5)) : x + 5;
+      const left = hubs ? labelX : x;
+      const right = labelX + labelWidth + 3;
+      if ((!memberSet.has(index) || hubs) && labels.some(box => Math.abs(y - box.y) < 14 && left < box.right && right > box.left)) continue;
+      labels.push({ y, left, right });
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#131424';
-      ctx.strokeText(word, x + 5, y - 5);
-      ctx.fillStyle = memberSet.has(index) ? '#f2daad' : '#e2f4ff';
-      ctx.fillText(word, x + 5, y - 5);
+      ctx.strokeText(word, labelX, y - 5);
+      ctx.fillStyle = memberSet.has(index) || model.nodeKinds?.[index] === 1 ? '#f2daad' : '#e2f4ff';
+      ctx.fillText(word, labelX, y - 5);
     }
   }
 
@@ -272,6 +339,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
 
   function load(graph) {
     worker?.terminate();
+    worker = null;
     wire?.dispose();
     orbit.wires.hidden = true;
     model = graph;
@@ -287,29 +355,47 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
     updateControls();
     redraw();
     if (!model.words.length) {
-      status.textContent = 'No words in this text.';
+      status.textContent = emptyMessage;
       return;
     }
+    arrange();
+  }
+
+  function arrange() {
+    worker?.terminate();
     status.textContent = 'Arranging the graph…';
     const currentWorker = worker = new Worker('./layout.js');
     currentWorker.onmessage = event => {
       if (worker !== currentWorker) return;
+      wire?.dispose();
       flat = positions = event.data.positions;
       spatial = event.data.spatial;
       rotated = new Float32Array(positions.length);
-      if (spatial) wire = createOrbitWires(orbit.wires, spatial, model.transitions);
+      fallbackWires = null;
+      wire = spatial ? createOrbitWires(orbit.wires, spatial, model.transitions) : null;
       selfLinks = model.transitions.filter(([from, to]) => from === to).map(([from]) => from);
       overview = makeOverview();
       currentWorker.terminate();
       worker = null;
       status.textContent = '';
+      if (orientation.yaw || orientation.pitch) pendingOrientation ??= { ...orientation };
       updateControls();
       fit();
     };
     currentWorker.onerror = () => {
-      if (worker === currentWorker) status.textContent = 'The network could not be drawn.';
+      if (worker !== currentWorker) return;
+      currentWorker.terminate();
+      worker = null;
+      status.textContent = 'The network could not be drawn.';
     };
-    currentWorker.postMessage({ size: model.words.length, edges: model.edges.map(edge => edge.slice(0, 2)) });
+    currentWorker.postMessage({ size: model.words.length, edges: model.edges.map(edge => edge.slice(0, 2)),
+      preset: layout, weights: model.words.map(([, count]) => count), kinds: model.nodeKinds });
+  }
+
+  function setLayout(name) {
+    if (!layouts.has(name) || layout === name) return;
+    layout = name;
+    if (model?.words.length) arrange();
   }
 
   function select(word, center = false) {
@@ -324,9 +410,10 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
     redraw();
   }
 
-  function highlight(words, observed = true) {
+  function highlight(words, observed = true, { incidence = false } = {}) {
     trace = words.map(word => lookup.get(word)).filter(index => index !== undefined);
     trace.observed = observed;
+    trace.incidence = incidence;
     updateControls();
     redraw();
   }
@@ -380,7 +467,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
       applyOrientation();
       const word = nearest(x, y);
       tooltip.hidden = !word;
-      tooltip.textContent = word;
+      tooltip.textContent = model.words[lookup.get(word)]?.[2] ?? word;
       tooltip.style.left = Math.min(x + 6, view.width - 100) + 'px';
       tooltip.style.top = Math.max(5, y - 30) + 'px';
     }
@@ -432,5 +519,5 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit }) {
   orbit.wires.addEventListener('webglcontextlost', redraw);
   orbit.wires.addEventListener('webglcontextrestored', redraw);
   new ResizeObserver(size).observe(canvas);
-  return { load, zoom, fit: () => fit(), select, highlight };
+  return { load, setLayout, zoom, fit: () => fit(), select, highlight };
 }

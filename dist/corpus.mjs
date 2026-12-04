@@ -40,6 +40,12 @@ function status(id, text, error = false) {
   node.dataset.error = String(error);
 }
 
+function integerParam(params, key, minimum) {
+  const raw = params.get(key);
+  const value = Number(raw);
+  return /^\d+$/u.test(raw ?? '') && Number.isSafeInteger(value) && value >= minimum ? value : undefined;
+}
+
 async function read(path, asText = false) {
   const response = await fetch(new URL(path, import.meta.url));
   if (!response.ok) throw new Error('Could not load the corpus.');
@@ -151,7 +157,7 @@ function evidence(container, heading, matches) {
   container.append(list);
 }
 
-function changeSequenceView(view, label) {
+function changeSequenceView(view, label, offset) {
   sequenceView = view;
   if (label !== undefined) {
     $('relation-search').value = label;
@@ -164,7 +170,7 @@ function changeSequenceView(view, label) {
   $('window-note').textContent = view === 'windows'
     ? 'Every occurrence, in source order.' : 'Distinct ordered sequences, ranked by frequency.';
   drawWindowChart();
-  drawSequences();
+  drawSequences(offset);
 }
 
 function selectSequence(key) {
@@ -220,17 +226,24 @@ const sequenceResults = createScrollList($('relation-list'), index => {
     graph.edges[sequenceKeys[0]][1], selectedSequence, selectSequence);
 });
 
-function drawSequences() {
+function drawSequences(offset) {
   sequenceKeys = filterSequences(sequenceIndex, { length:sequenceLength, query:$('relation-search').value,
     exact:$('relation-exact').checked, view:sequenceView });
   const list = $('relation-list');
   const noun = sequenceView === 'windows' ? 'observed windows' : 'ordered relations';
   list.setAttribute('aria-label', noun);
-  selectedSequence = sequenceKeys[0];
+  const requestedIndex = sequenceView === 'windows' && Number.isSafeInteger(offset)
+    ? sequenceKeys.findIndex(key => graph.tokens[readWindow(sequenceIndex, key).start].start === offset) : -1;
+  const index = Math.max(0, requestedIndex);
+  const key = sequenceKeys[index];
+  selectedSequence = key;
   sequenceResults.setRows(sequenceKeys.length);
   resultCount('relation-status', sequenceKeys.length, noun);
   $('sequence-download').disabled = !sequenceKeys.length;
-  selectSequence(selectedSequence);
+  selectSequence(key);
+  if (index > 0) requestAnimationFrame(() => {
+    if (sequenceKeys[index] === key && selectedSequence === key) sequenceResults.reveal(index);
+  });
 }
 
 function drawWindowChart() {
@@ -419,8 +432,15 @@ function renderSyntax({ id, inspect, row, rows, coverage, error, ...catalog }) {
   syntaxMatchList.setRows(rows.length);
   const noun = syntax.view === 'observed' ? ['occurrences', 'occurrence'] : syntax.view === 'sentences' ? ['sentences', 'sentence'] : ['matches', 'match'];
   resultCount('syntax-status', rows.length, ...noun);
-  if (rows.length) selectSyntaxMatch(0);
-  else $('syntax-detail').replaceChildren(element('p', 'No tree matches this selection.', 'muted'));
+  const anchor = syntax.anchor;
+  syntax.anchor = undefined;
+  if (rows.length) {
+    const exactIndex = anchor?.offset === undefined ? -1 : rows.findIndex(row => row.sentence === anchor.sentence && row.start === anchor.offset);
+    const sentenceIndex = anchor && exactIndex < 0 ? rows.findIndex(row => row.sentence === anchor.sentence) : -1;
+    const index = Math.max(0, exactIndex, sentenceIndex);
+    syntaxMatchList.reveal(index);
+    selectSyntaxMatch(index);
+  } else $('syntax-detail').replaceChildren(element('p', 'No tree matches this selection.', 'muted'));
 }
 
 function clearSyntaxMatches(message) {
@@ -524,6 +544,8 @@ function setupSyntax(eva, run, params) {
   if (params?.get('view') === 'syntax') {
     syntax.quality = qualities.find(([key]) => key === params.get('quality'))?.[0] ?? '';
     syntax.pattern = params.get('pattern')?.trim() ?? '';
+    const sentence = integerParam(params, 'sentence', 1);
+    if (sentence !== undefined) syntax.anchor = { sentence:sentence - 1, offset:integerParam(params, 'offset', 0) };
     $('pattern-search').value = syntax.pattern;
     setSyntaxView(syntax.pattern ? 'search' : params.get('tab') === 'sentences' ? 'sentences' : 'observed');
   } else {
@@ -563,6 +585,10 @@ function setupAnalysis(sample, run, params) {
   $('category').textContent = sample.category;
   $('byline').textContent = sample.author;
   $('workspace-link').href = './?sample=' + encodeURIComponent(sample.id) + '#workspace';
+  for (const [id, mode] of [['sequence-pattern-graph', 'cv-sequences'], ['word-pattern-graph', 'cv'], ['syntax-pattern-graph', 'syntax']]) {
+    $(id).href = './patterns.html?' + new URLSearchParams({ sample:sample.id, mode });
+  }
+  $('syntax-pattern-graph').hidden = eva;
   $('source-description').textContent = [sample.description, sample.license].join(' · ');
   $('source-method').textContent = eva
     ? 'Exact EVA spellings. Windows stop at drawing breaks, unreadable text, and locus boundaries.'
@@ -576,8 +602,21 @@ function setupAnalysis(sample, run, params) {
   }
   if (eva) $('vocab-note').textContent = 'Search exact EVA spellings or patterns in their written letters.';
   setupSyntax(eva, run, params);
-  changeSequenceView(params.get('view') === 'windows' ? 'windows' : 'relations');
-  if (params.get('view') === 'cvc') $('shape-search').value = 'CVC';
+  const view = params.get('view');
+  if (view === 'windows') {
+    const sequence = params.get('sequence') ?? '';
+    const exact = params.get('exact') === '1';
+    const canonical = exact && sequence
+      ? buildGraph(sequence, 'all', { tokenizer:graph.tokenizer }).tokens.map(token => token.word).join(' ') : '';
+    $('relation-search').value = canonical || sequence;
+    $('relation-exact').checked = exact;
+  }
+  changeSequenceView(view === 'windows' ? 'windows' : 'relations', undefined, integerParam(params, 'offset', 0));
+  if (view === 'cvc') $('shape-search').value = 'CVC';
+  if (view === 'spellings') {
+    $('shape-search').value = params.get('shape') ?? '';
+    $('word-search').value = params.get('word') ?? '';
+  }
   drawShapeChart();
   drawWords();
   $('corpus-content').hidden = false;

@@ -229,6 +229,28 @@ function addSpatialDepth(spatial, linked, components, links, degree) {
   }
 }
 
+function fitPositions(x, y, positions, spatial) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < x.length; i++) {
+    minX = Math.min(minX, x[i]);
+    minY = Math.min(minY, y[i]);
+    maxX = Math.max(maxX, x[i]);
+    maxY = Math.max(maxY, y[i]);
+  }
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+  const scale = 2000 / Math.max(maxX - minX, maxY - minY, 1);
+  for (let i = 0; i < x.length; i++) {
+    positions[i * 2] = (x[i] - centerX) * scale;
+    positions[i * 2 + 1] = (y[i] - centerY) * scale;
+    spatial[i * 3] = positions[i * 2];
+    spatial[i * 3 + 1] = positions[i * 2 + 1];
+  }
+}
+
 function layOut(size, inputEdges) {
   const positions = new Float32Array(size * 2);
   const spatial = new Float32Array(size * 3);
@@ -286,31 +308,71 @@ function layOut(size, inputEdges) {
     }
   }
   packComponents(components, isolated, x, y);
-
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (let i = 0; i < size; i++) {
-    minX = Math.min(minX, x[i]);
-    minY = Math.min(minY, y[i]);
-    maxX = Math.max(maxX, x[i]);
-    maxY = Math.max(maxY, y[i]);
-  }
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
-  const scale = 2000 / Math.max(maxX - minX, maxY - minY, 1);
-  for (let i = 0; i < size; i++) {
-    positions[i * 2] = (x[i] - centerX) * scale;
-    positions[i * 2 + 1] = (y[i] - centerY) * scale;
-    spatial[i * 3] = positions[i * 2];
-    spatial[i * 3 + 1] = positions[i * 2 + 1];
-  }
+  fitPositions(x, y, positions, spatial);
   addSpatialDepth(spatial, linked, components, links, degree);
   return { positions, spatial };
 }
 
-self.onmessage = ({ data: { size, edges } }) => {
-  const { positions, spatial } = layOut(size, edges);
+function placeRings(ranked, x, y) {
+  let offset = 1;
+  for (let ring = 1; offset < ranked.length; ring++) {
+    const count = Math.min(ring * 6, ranked.length - offset);
+    for (let slot = 0; slot < count; slot++) {
+      const angle = 2 * Math.PI * slot / count + ring * goldenAngle;
+      const node = ranked[offset + slot];
+      x[node] = ring * Math.cos(angle);
+      y[node] = ring * Math.sin(angle);
+    }
+    offset += count;
+  }
+}
+
+function placeRows(nodes, columns, top, x, y) {
+  for (let index = 0; index < nodes.length; index++) {
+    const column = index % columns;
+    const rowWidth = Math.min(columns, nodes.length - index + column);
+    x[nodes[index]] = column - (rowWidth - 1) / 2;
+    y[nodes[index]] = top + Math.floor(index / columns);
+  }
+}
+
+function layerBands(ranked, kinds) {
+  if (kinds) return [ranked.filter(node => kinds[node] === 0), ranked.filter(node => kinds[node] === 1)];
+  const band = Math.ceil(ranked.length / 3);
+  return [ranked.slice(0, band), ranked.slice(band, band * 2), ranked.slice(band * 2)];
+}
+
+function placeLayers(ranked, kinds, x, y) {
+  let top = 0;
+  for (const nodes of layerBands(ranked, kinds)) {
+    if (!nodes.length) continue;
+    const columns = Math.max(6, Math.ceil(Math.sqrt(nodes.length * 1.8)));
+    placeRows(nodes, columns, top, x, y);
+    top += Math.ceil(nodes.length / columns) + 2;
+  }
+}
+
+function layoutPreset(size, preset, weights, kinds) {
+  const positions = new Float32Array(size * 2);
+  const spatial = new Float32Array(size * 3);
+  if (size < 2) return { positions, spatial };
+
+  const x = new Float64Array(size);
+  const y = new Float64Array(size);
+  const ranked = Array.from({ length: size }, (_, index) => index)
+    .sort((first, second) => (weights?.[second] ?? 0) - (weights?.[first] ?? 0) || first - second);
+  if (preset === 'rings') placeRings(ranked, x, y);
+  else if (preset === 'layers') placeLayers(ranked, kinds, x, y);
+  else placeRows(ranked, Math.ceil(Math.sqrt(size * 1.35)), 0, x, y);
+
+  fitPositions(x, y, positions, spatial);
+  // Give frequency ranks predictable depth when the graph tilts away from its front view.
+  for (const [rank, node] of ranked.entries()) spatial[node * 3 + 2] = 410 * (1 - 2 * rank / (size - 1));
+  return { positions, spatial };
+}
+
+self.onmessage = ({ data: { size, edges, preset, weights, kinds } }) => {
+  const { positions, spatial } = ['rings', 'layers', 'grid'].includes(preset)
+    ? layoutPreset(size, preset, weights, kinds) : layOut(size, edges);
   self.postMessage({ positions, spatial }, [positions.buffer, spatial.buffer]);
 };

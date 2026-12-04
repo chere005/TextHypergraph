@@ -14,6 +14,18 @@ export function facsimileLink({ folio, locus, position }) {
   return sourceLink(label, 'http://127.0.0.1:8769/facsimiles?' + new URLSearchParams(args));
 }
 
+export const patternSourceKey = 'text-hypergraph-pattern-source';
+
+export function readPatternSource() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(patternSourceKey));
+    if (typeof saved?.text === 'string' && saved.text.trim()) {
+      return { text:saved.text, tokenizer:saved.tokenizer === 'eva' ? 'eva' : 'english' };
+    }
+  } catch { /* Bundled samples remain available without storage. */ }
+  return null;
+}
+
 const corpusSections = {
   words: { anchor: 'vocabulary', label: 'distinct words' },
   relations: { query: { view: 'relations' }, anchor: 'sequences', label: 'ordered relations' },
