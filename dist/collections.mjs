@@ -2,12 +2,14 @@ import { createPatternNetwork } from './pattern-network.mjs';
 import { createDocumentPlanes } from './document-planes.mjs';
 import { createScrollList } from './corpus-scroll.mjs';
 import { mountLayoutControls } from './layout-controls.mjs';
+import { createFullCollectionView } from './full-collection-view.mjs';
 
 const $ = id => document.getElementById(id);
 const format = new Intl.NumberFormat();
 const params = new URLSearchParams(location.search);
 const visibleLimit = 42;
-let view = params.get('view') === 'planes' ? 'planes' : 'whole';
+let view = params.get('view') === 'planes' ? 'planes'
+  : ['detail', 'whole'].includes(params.get('view')) || params.has('relation') ? 'detail' : 'full';
 let isBible = true;
 let version = 0;
 let corpus;
@@ -22,6 +24,7 @@ let selected;
 let selectedDocument = '';
 let plotted = [];
 let browsing = false;
+let fullStats;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -48,11 +51,17 @@ const whole = createPatternNetwork({
 });
 
 const planes = createDocumentPlanes({ canvas:$('document-planes'), tooltip:$('document-tip'), spin:$('planes-spin'), onDocument:selectDocument });
+const full = createFullCollectionView({
+  canvas:$('full-collection-network'), overlay:$('full-collection-labels'), status:$('full-collection-status'),
+  tooltip:$('full-collection-tip'), spin:$('full-collection-spin'), onTrace:trace,
+  onScope({ edges, incidences }) { fullStats = { edges, incidences }; updateScope(); },
+});
 
 const layoutSettings = mountLayoutControls({
   panel:document.querySelector('[data-layout-controls]'), select:$('collection-layout'), params,
   network:{ setLayout(preset, settings) {
     whole.setLayout(preset, settings);
+    full.setLayout(preset, settings);
     planes.setSpread(settings.spread * 100);
     planes.setDepth(settings.depth * 100);
   } }, onChange:syncURL,
@@ -76,6 +85,7 @@ const rows = createScrollList($('collection-relations'), index => {
 function syncURL() {
   const query = new URLSearchParams();
   if (view === 'planes') query.set('view', 'planes');
+  if (isBible && view === 'detail') query.set('view', 'detail');
   if (isBible && result?.query) query.set('q', result.query);
   if (isBible && browsing && result?.page) query.set('relation', String(result.page.offset + 1));
   if (!isBible) query.set('source', 'files');
@@ -85,7 +95,9 @@ function syncURL() {
 
 function choose(edge) {
   whole.pauseSpin();
+  if (view === 'full') full.pause();
   selected = edge;
+  full.select(edge.members, result?.query);
   $('collection-bridge').value = 'relation';
   for (const button of $('collection-relations').querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.pattern === edge.pattern));
@@ -96,6 +108,7 @@ function choose(edge) {
 }
 
 function showWhole() {
+  if (view !== 'detail') return;
   const candidates = result?.relations ?? [];
   const top = candidates.slice(0, visibleLimit);
   const list = selected && !top.includes(selected) ? [selected, ...top.slice(0, visibleLimit - 1)] : top;
@@ -135,6 +148,11 @@ function selectDocument(index) {
 }
 
 function updateScope() {
+  if (view === 'full') {
+    const { edges, incidences } = fullStats ?? {};
+    $('collection-scope').textContent = edges ? `${format.format(edges)} relation hubs · ${format.format(incidences)} word connections` : '';
+    return;
+  }
   if (!result) { $('collection-scope').textContent = ''; return; }
   if (view === 'planes') {
     const active = planeCounts().filter(count => count > 0).length;
@@ -169,7 +187,7 @@ function showEvidence() {
   const detail = $('collection-detail');
   detail.replaceChildren();
   detail.scrollTop = 0;
-  if (view === 'whole') updateScope();
+  if (view !== 'planes') updateScope();
   if (view === 'planes' && selectedDocument !== '') {
     const index = Number(selectedDocument);
     const document = corpus?.documents[index];
@@ -213,18 +231,26 @@ function showEvidence() {
 }
 
 function setView(next) {
-  view = next;
+  view = !isBible && next === 'full' ? 'detail' : next;
   const layered = view === 'planes';
+  const complete = view === 'full';
   $('collection-workspace').dataset.view = view;
-  $('collection-whole-mode').setAttribute('aria-pressed', String(!layered));
+  $('collection-full-mode').hidden = !isBible;
+  $('collection-full-mode').setAttribute('aria-pressed', String(complete));
+  $('collection-whole-mode').setAttribute('aria-pressed', String(view === 'detail'));
   $('collection-planes-mode').setAttribute('aria-pressed', String(layered));
-  $('collection-whole-view').hidden = layered;
+  $('collection-full-view').hidden = !complete;
+  $('collection-whole-view').hidden = view !== 'detail';
   $('collection-layout-control').hidden = layered;
-  $('collection-extra-tools').hidden = layered;
+  $('collection-extra-tools').hidden = view !== 'detail';
+  $('full-density').hidden = !complete;
   $('collection-planes-view').hidden = !layered;
   $('collection-bridge-control').hidden = !layered;
-  $('collection-graph-heading').textContent = layered ? isBible ? 'Book planes' : 'Document planes' : 'Ordered relations';
+  const heading = { full:'Complete Bible hypergraph', detail:'Ordered relations', planes:isBible ? 'Book planes' : 'Document planes' };
+  $('collection-graph-heading').textContent = heading[view];
+  full.setActive(complete && Boolean(corpus));
   if (layered) showPlanes();
+  else if (!complete) showWhole();
   showEvidence();
   syncURL();
 }
@@ -232,6 +258,7 @@ function setView(next) {
 function display(data) {
   result = data;
   selected = result.relations[0];
+  full.select(result.query || result.page ? selected?.members : undefined, result.query);
   $('collection-bridge').options[1].disabled = !result.query;
   $('collection-bridge').value = result.query ? 'query' : 'relation';
   $('collection-relations').setAttribute('aria-label', data.page ? 'Ordered relations in this range' : 'Ordered relations by frequency');
@@ -346,6 +373,7 @@ function showArchivePage({ offset, total, relations }) {
 
 function browsePage(position) {
   if (!corpus) return;
+  if (view === 'full') setView('detail');
   const total = result?.page?.total ?? corpus.totals.relations;
   const offset = Math.max(0, total ? Math.min(position, total - 1) : position);
   setBrowsing(true);
@@ -370,6 +398,12 @@ function browsePage(position) {
 
 function resetDataset(bible) {
   worker?.terminate();
+  full.setActive(false);
+  full.select(undefined, undefined);
+  if (!bible) {
+    full.discard();
+    fullStats = undefined;
+  }
   worker = undefined;
   ready = false;
   result = undefined;
@@ -436,7 +470,8 @@ async function loadFiles(files) {
   } catch (error) { if (id === version) status('collection-summary', error.message, true); }
 }
 
-$('collection-whole-mode').addEventListener('click', () => setView('whole'));
+$('collection-full-mode').addEventListener('click', () => setView('full'));
+$('collection-whole-mode').addEventListener('click', () => setView('detail'));
 $('collection-planes-mode').addEventListener('click', () => setView('planes'));
 $('collection-bridge').addEventListener('change', () => { showPlanes(); showEvidence(); });
 $('collection-document').addEventListener('change', event => selectDocument(event.target.value === '' ? undefined : Number(event.target.value)));
@@ -445,7 +480,7 @@ $('collection-browse').addEventListener('click', () => browsing ? trace('') : br
 $('collection-browse-page').addEventListener('submit', event => { event.preventDefault(); browsePage($('collection-start').valueAsNumber - 1); });
 $('collection-previous').addEventListener('click', () => browsePage((result?.page?.offset ?? 0) - visibleLimit));
 $('collection-next').addEventListener('click', () => browsePage((result?.page?.offset ?? 0) + visibleLimit));
-$('collection-bible').addEventListener('click', () => loadBible());
+$('collection-bible').addEventListener('click', () => { view = 'full'; loadBible(); });
 $('collection-files').addEventListener('change', event => {
   const files = [...event.target.files];
   if (files.length) loadFiles(files);
@@ -454,6 +489,12 @@ $('collection-files').addEventListener('change', event => {
 $('collection-in').addEventListener('click', () => whole.zoom(1.4));
 $('collection-out').addEventListener('click', () => whole.zoom(1 / 1.4));
 $('collection-fit').addEventListener('click', whole.fit);
+$('full-collection-in').addEventListener('click', () => full.zoom(1.4));
+$('full-collection-out').addEventListener('click', () => full.zoom(1 / 1.4));
+$('full-collection-fit').addEventListener('click', full.fit);
+$('full-collection-front').addEventListener('click', full.front);
+$('full-collection-spatial').addEventListener('click', full.spatialView);
+$('full-opacity').addEventListener('input', event => full.setOpacity(event.target.valueAsNumber / 100));
 $('planes-in').addEventListener('click', () => planes.zoom(1.4));
 $('planes-out').addEventListener('click', () => planes.zoom(1 / 1.4));
 $('planes-fit').addEventListener('click', planes.fit);

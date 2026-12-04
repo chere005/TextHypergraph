@@ -29,7 +29,8 @@
     </div>
   </header>
   <div class="pattern-modes" role="group" aria-label="Collection view">
-    <button id="collection-whole-mode" type="button" aria-pressed="true">Whole graph</button>
+    <button id="collection-full-mode" type="button" aria-pressed="true">Full hypergraph</button>
+    <button id="collection-whole-mode" type="button" aria-pressed="false">Relation detail</button>
     <button id="collection-planes-mode" type="button" aria-pressed="false">Book planes</button>
   </div>
   <div class="pattern-workspace collection-workspace" id="collection-workspace">
@@ -39,7 +40,22 @@
         <div class="pattern-layout" id="collection-layout-control"><label for="collection-layout">Layout</label><select id="collection-layout"><option value="force">Clusters</option><option value="rings">Rings</option><option value="layers">Layers</option><option value="grid">Grid</option></select></div>
         <div class="pattern-layout" id="collection-bridge-control" hidden><label for="collection-bridge">Connect by</label><select id="collection-bridge"><option value="relation">Selected relation</option><option value="query">Search word or phrase</option></select></div>
       </div>
-      <div id="collection-whole-view">
+      <div id="collection-full-view" hidden>
+        <div class="graph-frame full-collection-frame">
+          <canvas id="full-collection-network" aria-hidden="true"></canvas>
+          <canvas id="full-collection-labels" tabindex="0" aria-label="Interactive complete Bible hypergraph" aria-describedby="full-collection-help"></canvas>
+          <p id="full-collection-status" class="graph-load" role="status"></p>
+          <div id="full-collection-tip" class="graph-tip" hidden></div>
+        </div>
+        <div class="canvas-tools" role="group" aria-label="Complete hypergraph controls">
+          <button id="full-collection-spin" type="button" disabled>Auto rotate</button>
+          <button id="full-collection-spatial" type="button">3D view</button><button id="full-collection-front" type="button">Front</button>
+          <button id="full-collection-in" type="button" aria-label="Zoom in">+</button><button id="full-collection-out" type="button" aria-label="Zoom out">−</button>
+          <button id="full-collection-fit" type="button">Fit</button>
+        </div>
+        <p id="full-collection-help" class="graph-help">Each ordered relation has a hub and a spoke for each word position. Drag to rotate, Shift-drag to pan, or select a word to trace it.</p>
+      </div>
+      <div id="collection-whole-view" hidden>
         <div class="graph-frame collection-frame">
           <canvas id="network-wires" aria-hidden="true" hidden></canvas>
           <canvas id="network" tabindex="0" aria-label="Interactive collection hypergraph" aria-describedby="collection-help"></canvas>
@@ -67,6 +83,7 @@
         <p id="planes-help" class="graph-help">Drag to rotate. The line links documents that contain the same word or sequence.</p>
       </div>
       <details class="layout-controls" data-layout-controls><summary>Layout settings</summary>
+        <div class="full-density" id="full-density" hidden><label for="full-opacity">Line visibility</label><input id="full-opacity" type="range" min="20" max="100" value="90"></div>
         <div class="graph-extra-tools canvas-tools" id="collection-extra-tools" role="group" aria-label="Additional graph controls">
           <button id="collection-orbit" type="button" aria-pressed="true" disabled>Drag to orbit</button>
           <button id="collection-left" type="button" aria-label="Rotate left" disabled>↶</button><button id="collection-right" type="button" aria-label="Rotate right" disabled>↷</button>
