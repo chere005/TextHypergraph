@@ -369,5 +369,52 @@
       "fragment": 288,
       "unknown": 175
     }
+  },
+  "voynich-zl3b": {
+    "tokens": 36128,
+    "sentences": 6207,
+    "words": 9297,
+    "relations": 87887,
+    "windows": 91788,
+    "cvForms": 105,
+    "syntaxMatches": null,
+    "walkExamples": [
+      {
+        "words": [
+          "daiin",
+          "chey",
+          "qokain"
+        ],
+        "kind": "recombined"
+      },
+      {
+        "words": [
+          "daiin",
+          "chey",
+          "qokeey"
+        ],
+        "kind": "recombined"
+      },
+      {
+        "words": [
+          "daiin",
+          "chey",
+          "daiin"
+        ],
+        "kind": "recombined"
+      }
+    ],
+    "cvExamples": [
+      [
+        "dar"
+      ],
+      [
+        "dal"
+      ],
+      [
+        "qol"
+      ]
+    ],
+    "syntaxCoverage": null
   }
 }

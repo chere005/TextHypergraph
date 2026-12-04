@@ -12,7 +12,7 @@ A browser-local tool for turning English text into an ordered hypergraph, findin
 
 ## Corpus runs
 
-The [sample manifest](dist/data/samples.json) records editions and coverage. The [run results](dist/data/runs.json) are computed from those exact files. They cover an original short sample, complete public-domain fiction, Longfellow's *Inferno*, the KJV *Ecclesiastes*, and excerpts from Darwin and Faraday.
+The [sample manifest](dist/data/samples.json) records editions and coverage. The [run results](dist/data/runs.json) are computed from those exact files. They cover an original short sample, complete public-domain fiction, Longfellow's *Inferno*, the KJV *Ecclesiastes*, excerpts from Darwin and Faraday, and the readable ZL3b Voynich manuscript transcription. Voynich retains exact EVA tokens and locus links. Its CV patterns use EVA spelling. The phrase grammar applies to English.
 
 ```sh
 node --test tests/*.test.mjs

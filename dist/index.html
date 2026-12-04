@@ -35,6 +35,8 @@
       <textarea id="source-text" rows="6" spellcheck="false" placeholder="Paste a sentence, a story, or a longer text." required></textarea>
       <div class="input-bottom">
         <div class="source-meta" id="source-meta"></div>
+        <label for="text-format">Format</label>
+        <select id="text-format"><option value="english">English text</option><option value="eva">Voynich EVA</option></select>
         <label for="context-window">Word window</label>
         <select id="context-window"><option value="0">All, 2–5</option><option value="2">2 words</option><option value="3">3 words</option><option value="4">4 words</option><option value="5">5 words</option></select>
         <button class="primary" type="submit" id="build">Build hypergraph</button>
@@ -82,7 +84,7 @@
           <div id="query-cv">
             <label for="cv-pattern">Letter pattern</label>
             <input id="cv-pattern" value="CVC" placeholder="CVC CV*" autocomplete="off" spellcheck="false">
-            <p class="muted">C consonant, V vowel, ? one letter, * any length.</p>
+            <p class="muted" id="cv-help">C consonant, V vowel, ? one letter, * any length.</p>
             <label for="cv-mode">Search</label>
             <select id="cv-mode"><option value="attested">Source sequences</option><option value="walk">Graph walks</option></select>
           </div>
@@ -119,6 +121,6 @@
     <p id="corpus-status" class="status" role="status"></p>
   </section>
 </main>
-<footer class="shell">Paths preserve word order. Syntax trees describe an approximate grammatical analysis.</footer>
+<footer class="shell">Paths preserve word order. Phrase trees use approximate English grammar.</footer>
 </body>
 </html>

@@ -97,3 +97,46 @@ test('blank inputs, invalid widths, and unpunctuated paragraph breaks are handle
     ['blue bird', 1, 1], ['red fox', 1, 1],
   ]);
 });
+
+test('EVA keeps literal forms and original positions, respects rows, and counts unique folios', () => {
+  const text = " daiin qo@160;dy daiin\r\n\r\n ' qokedy daiin\n  daiin qo@160;dy daiin\nqo@160;dy daiin";
+  const segments = [
+    { folio: 'f1r', locus: 'f1r.1,@P0', position: 10 },
+    { folio: 'f2v', locus: 'f2v.3,+P0', position: 1 },
+    { folio: 'f1r', locus: 'f1r.5,+P0', position: 4 },
+    { folio: 'f3r', locus: 'f3r.2,+P0', position: 1 },
+  ];
+  const graph = buildGraph(text, 'all', { tokenizer: 'eva', segments });
+  assert.equal(graph.tokenizer, 'eva');
+  assert.equal(graph.sourceUnit, 'folio');
+  assert.equal(graph.windowCount, 10);
+  assert.deepEqual(graph.words, [['daiin', 6], ['qo@160;dy', 3], ["'", 1], ['qokedy', 1]]);
+  assert.deepEqual(graph.sentences.map(({ folio, locus, position }) => ({ folio, locus, position })), segments);
+  const edges = namedEdges(graph);
+  assert.deepEqual(edges[0], ['qo@160;dy daiin', 3, 2]);
+  assert.deepEqual(edges[1], ['daiin qo@160;dy', 2, 1]);
+  assert.equal(edges.some(([sequence]) => sequence === "daiin '"), false);
+  assert.equal(edges.some(([sequence]) => sequence === 'daiin daiin'), false);
+  const evidence = edgeEvidence(graph, 0);
+  assert.deepEqual(evidence.map(({ folio, locus, position, text, words }) => (
+    { folio, locus, position, text, words }
+  )), [
+    { folio: 'f1r', locus: 'f1r.1,@P0', position: 11, text: 'qo@160;dy daiin', words: ['qo@160;dy', 'daiin'] },
+    { folio: 'f1r', locus: 'f1r.5,+P0', position: 5, text: 'qo@160;dy daiin', words: ['qo@160;dy', 'daiin'] },
+    { folio: 'f3r', locus: 'f3r.2,+P0', position: 1, text: 'qo@160;dy daiin', words: ['qo@160;dy', 'daiin'] },
+  ]);
+  assert.equal(cvPattern('qo@160;dy'), 'CVCC');
+  assert.equal(searchCV(graph, 'CVCC CVVVC', { start: 'qo@160;dy' })[0].count, 3);
+  assert.deepEqual(walkGraph(graph, { start: "'", length: 2 })[0].words, ["'", 'qokedy']);
+  assert.deepEqual(walkGraph(graph, { start: 'QO@160;DY', length: 2 }), []);
+});
+
+test('EVA without source metadata still uses line boundaries, even for punctuation-heavy spellings', () => {
+  const graph = buildGraph("A'b d.aiin\n\nsheedy daiin", 2, { tokenizer: 'eva' });
+  assert.equal(graph.sourceUnit, 'segment');
+  assert.deepEqual(namedEdges(graph), [["A'b d.aiin", 1, 1], ['sheedy daiin', 1, 1]]);
+  assert.equal(edgeEvidence(graph, 0)[0].folio, undefined);
+  assert.throws(() => buildGraph('foo\nbar', 2, { tokenizer: 'eva', segments: [{ folio: 'f1r', locus: 'f1r.1,@P0' }] }),
+    RangeError);
+  assert.throws(() => buildGraph('foo', 2, { tokenizer: 'eva', segments: [null] }), TypeError);
+});

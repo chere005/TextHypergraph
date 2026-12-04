@@ -41,6 +41,38 @@ function sourceTokens(text) {
   return { tokens, sentences };
 }
 
+function evaTokens(text, segments) {
+  const tokens = [];
+  const sentences = [];
+  for (const line of text.matchAll(/[^\r\n]+/gu)) {
+    const tokenStart = tokens.length;
+    for (const match of line[0].matchAll(/\S+/gu)) {
+      const raw = match[0];
+      const start = line.index + match.index;
+      tokens.push({ word: raw, raw, start, end: start + raw.length,
+        sentence: sentences.length, position: tokens.length - tokenStart });
+    }
+    if (tokens.length > tokenStart) {
+      sentences.push({ start: tokens[tokenStart].start, end: tokens.at(-1).end,
+        tokenStart, tokenEnd: tokens.length });
+    }
+  }
+  if (segments !== undefined) {
+    if (!Array.isArray(segments) || segments.length !== sentences.length) {
+      throw new RangeError('Each nonempty EVA line needs one source segment.');
+    }
+    for (const [index, source] of segments.entries()) {
+      if (!source || typeof source.locus !== 'string' || typeof source.folio !== 'string') {
+        throw new TypeError('Each EVA source segment needs a folio and locus.');
+      }
+      const { folio, locus, position } = source;
+      Object.assign(sentences[index], { folio, locus });
+      if (Number.isSafeInteger(position) && position > 0) sentences[index].position = position;
+    }
+  }
+  return { tokens, sentences };
+}
+
 function compareWords(first, second) {
   return first < second ? -1 : first > second ? 1 : 0;
 }
@@ -52,13 +84,15 @@ function compareSequences(first, second) {
   return first.length - second.length;
 }
 
-export function buildGraph(text, width = 0) {
+export function buildGraph(text, width = 0, { tokenizer = 'english', segments } = {}) {
   if (typeof text !== 'string') throw new TypeError('Enter text to build a graph.');
   if (width === 'all') width = 0;
   if (typeof width === 'string' && /^[02345]$/.test(width)) width = Number(width);
   if (![0, 2, 3, 4, 5].includes(width)) throw new RangeError('Choose 2–5 words or all context widths.');
+  if (tokenizer !== 'english' && tokenizer !== 'eva') throw new RangeError('Choose English or EVA tokenization.');
 
-  const { tokens, sentences } = sourceTokens(text);
+  const { tokens, sentences } = tokenizer === 'eva' ? evaTokens(text, segments) : sourceTokens(text);
+  const sourceUnit = tokenizer === 'eva' ? (segments === undefined ? 'segment' : 'folio') : 'sentence';
   const counts = new Map();
   for (const token of tokens) counts.set(token.word, (counts.get(token.word) || 0) + 1);
   const words = [...counts].sort((first, second) => second[1] - first[1] || compareWords(first[0], second[0]));
@@ -95,12 +129,17 @@ export function buildGraph(text, width = 0) {
     }
   }
   const edges = [...groups.values()]
-    .map(({ sequence, sentenceCount, starts }) => [sequence, starts.length, sentenceCount, starts])
+    .map(({ sequence, sentenceCount, starts }) => {
+      const sources = sourceUnit === 'folio' && starts.length > 1
+        ? new Set(starts.map(start => sentences[tokens[start].sentence].folio)).size
+        : sentenceCount;
+      return [sequence, starts.length, sources, starts];
+    })
     .sort((first, second) => second[1] - first[1] || second[2] - first[2] || compareSequences(first[0], second[0]));
   const transitions = [...pairs].map(([key, count]) => [
     Math.floor(key / words.length), key % words.length, count,
   ]).sort((first, second) => second[2] - first[2] || first[0] - second[0] || first[1] - second[1]);
-  return { text, width, words, edges, transitions, tokens, sentences, windowCount };
+  return { text, width, tokenizer, sourceUnit, words, edges, transitions, tokens, sentences, windowCount };
 }
 
 function evidenceRow(graph, tokenStart, length) {
@@ -108,8 +147,12 @@ function evidenceRow(graph, tokenStart, length) {
   const tokens = graph.tokens.slice(tokenStart, tokenEnd);
   const { start, sentence } = tokens[0];
   const { end } = tokens.at(-1);
-  return { sentence, tokenStart, tokenEnd, start, end, text: graph.text.slice(start, end),
+  const row = { sentence, tokenStart, tokenEnd, start, end, text: graph.text.slice(start, end),
     words: tokens.map(token => token.word) };
+  const { folio, locus, position } = graph.sentences[sentence];
+  if (folio !== undefined) Object.assign(row, { folio, locus });
+  if (position !== undefined) row.position = position + tokens[0].position;
+  return row;
 }
 
 export function edgeEvidence(graph, edgeIndex, limit = 10) {
@@ -199,6 +242,12 @@ function resultLimit(limit) {
   if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('Enter a nonnegative number of results.');
 }
 
+function searchSeed(graph, ids, value) {
+  const word = value.trim();
+  if (!word) return null;
+  return ids.get(graph.tokenizer === 'eva' ? word : normalizeWord(word));
+}
+
 export function walkGraph(graph, { start = '', length = 3, patterns = '', limit = 24 } = {}) {
   resultLimit(limit);
   const filters = readPatterns(patterns);
@@ -207,7 +256,7 @@ export function walkGraph(graph, { start = '', length = 3, patterns = '', limit 
   if (!limit || !graph.words.length) return [];
 
   const { ids, forms, positions, adjacent } = searchIndex(graph);
-  const seed = start.trim() ? ids.get(normalizeWord(start.trim())) : null;
+  const seed = searchSeed(graph, ids, start);
   if (seed === undefined) return [];
 
   // Mark prefixes that can still reach a complete walk so dead ends do not consume the search.
@@ -253,7 +302,7 @@ export function searchCV(graph, pattern, { mode = 'attested', start = '', limit 
   if (!graph.sentences.some(sentence => sentence.tokenEnd - sentence.tokenStart >= filters.length)) return [];
 
   const { ids, forms } = searchIndex(graph);
-  const seed = start.trim() ? ids.get(normalizeWord(start.trim())) : null;
+  const seed = searchSeed(graph, ids, start);
   if (seed === undefined) return [];
   const allowed = filters.map(pattern => Uint8Array.from(forms, form => matchesCV(form, pattern)));
   const groups = new Map();

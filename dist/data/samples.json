@@ -69,6 +69,18 @@
       "url": "https://www.gutenberg.org/ebooks/14986",
       "file": "electric-induction.txt",
       "license": "Public domain in the United States"
+    },
+    {
+      "id": "voynich-zl3b",
+      "title": "Voynich Manuscript · Extended EVA",
+      "author": "René Zandbergen and Gabriel Landini",
+      "category": "Manuscript",
+      "description": "ZL3b transliteration. 36,128 readable words across 227 manuscript surfaces.",
+      "url": "https://www.voynich.nu/data/ZL3b-n.txt",
+      "file": "voynich-zl3b.txt",
+      "license": "CC0 1.0 Universal",
+      "tokenizer": "eva",
+      "segments": "voynich-zl3b-loci.json"
     }
   ]
 }

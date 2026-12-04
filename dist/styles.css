@@ -108,3 +108,5 @@ footer { padding-block:1.2rem 1.45rem; }
   .sample-control { display:grid; width:100%; grid-template-columns:auto minmax(0,1fr); }
   #sample { width:100%; }
 }
+
+.evidence cite { display:block; margin-top:.3rem; font-style:normal; font-size:.8rem; }

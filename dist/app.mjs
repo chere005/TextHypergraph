@@ -6,6 +6,8 @@ const number = new Intl.NumberFormat('en');
 const quantity = (count, single, plural = single + 's') => number.format(count) + ' ' + (count === 1 ? single : plural);
 const textInput = $('#source-text');
 const sampleControl = $('#sample');
+const formatControl = $('#text-format');
+const syntaxOption = $('#query-mode option[value="syntax"]');
 const buildStatus = $('#build-status');
 const queryStatus = $('#query-status');
 const matches = $('#matches');
@@ -15,6 +17,7 @@ const mode = $('#query-mode');
 const limit = 40;
 let graph, syntax, buildId = 0, queryId = 0, sampleId = 0;
 let samples = [];
+let sourceSegments;
 
 function element(tag, content, className) {
   const element = document.createElement(tag);
@@ -45,7 +48,9 @@ const network = createNetwork({
 
 function focusWord(text, center = true) {
   if (!graph) return;
-  const id = graph.words.findIndex(([word]) => word === text.trim().toLowerCase().replace(/[’‘]/g, "'"));
+  const raw = text.trim();
+  const query = graph.tokenizer === 'eva' ? raw : raw.toLowerCase().replace(/[’‘]/g, "'");
+  const id = graph.words.findIndex(([word]) => word === query);
   if (id < 0) {
     status($('#word-status'), 'Word absent from this graph.', true);
     return;
@@ -95,6 +100,18 @@ function clearResults() {
   status(queryStatus, '');
 }
 
+function updateFormat() {
+  const eva = formatControl.value === 'eva';
+  syntaxOption.disabled = eva;
+  if (eva && mode.value === 'syntax') {
+    mode.value = 'cv';
+    updateMode();
+  }
+  $('#cv-help').textContent = eva
+    ? 'C consonant, V vowel, ? one letter, * any length. EVA spelling.'
+    : 'C consonant, V vowel, ? one letter, * any length.';
+}
+
 async function build() {
   const current = ++buildId;
   $('#build').disabled = true;
@@ -103,18 +120,22 @@ async function build() {
   clearResults();
   syntax?.terminate();
   syntax = null;
+  updateFormat();
   status(buildStatus, 'Reading the text…');
   await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
   if (current !== buildId) return;
   try {
-    graph = buildGraph(textInput.value, Number($('#context-window').value));
+    graph = buildGraph(textInput.value, Number($('#context-window').value), {
+      tokenizer: formatControl.value, segments: sourceSegments,
+    });
     network.load(graph);
     clearWord();
     $('#graph-totals').textContent = `${number.format(graph.words.length)} distinct words · ${number.format(graph.edges.length)} relations · ${number.format(graph.windowCount)} windows`;
     $('#download').disabled = !graph.words.length;
     $('#search').disabled = !graph.words.length;
-    status(buildStatus, `${quantity(graph.tokens.length, 'token')} in ${quantity(graph.sentences.length, 'sentence')}.`);
-    const selected = startWord.value.trim().toLowerCase();
+    const unit = graph.tokenizer === 'eva' ? 'segment' : 'sentence';
+    status(buildStatus, `${quantity(graph.tokens.length, 'token')} in ${quantity(graph.sentences.length, unit)}.`);
+    const selected = graph.tokenizer === 'eva' ? startWord.value.trim() : startWord.value.trim().toLowerCase();
     if (selected && !graph.words.some(([word]) => word === selected)) startWord.value = '';
   } catch (error) {
     status(buildStatus, error.message, true);
@@ -135,13 +156,18 @@ async function loadSample(id, navigate = false) {
   const current = ++sampleId;
   status(buildStatus, 'Loading sample…');
   try {
-    const response = await fetch('./data/' + encodeURIComponent(sample.file));
+    const [response, locations] = await Promise.all([
+      fetch('./data/' + encodeURIComponent(sample.file)),
+      sample.segments ? lookupJSON('./data/' + encodeURIComponent(sample.segments)) : undefined,
+    ]);
     if (!response.ok) throw new Error('Could not load this sample.');
     const text = await response.text();
     if (sampleId !== current) return;
     textInput.value = text;
     textInput.scrollTop = 0;
     sampleControl.value = sample.id;
+    formatControl.value = sample.tokenizer || 'english';
+    sourceSegments = locations?.segments;
     const line = [sample.author, sample.description].filter(Boolean).join(' · ');
     const meta = $('#source-meta');
     meta.replaceChildren(element('span', line));
@@ -155,8 +181,8 @@ async function loadSample(id, navigate = false) {
 
 function graphDownload() {
   if (!graph) return;
-  const { words, edges, transitions, tokens, sentences, width, windowCount, text } = graph;
-  const payload = { words, edges, transitions, tokens, sentences, width, windowCount, text };
+  const { words, edges, transitions, tokens, sentences, width, windowCount, text, tokenizer, sourceUnit } = graph;
+  const payload = { words, edges, transitions, tokens, sentences, width, windowCount, text, tokenizer, sourceUnit };
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = element('a');
@@ -219,7 +245,18 @@ function selectMatch(item, button, type) {
     return;
   }
   evidence.replaceChildren(element('h3', 'Source examples'),
-    ...item.evidence.map(row => element('blockquote', row.text)), controls);
+    ...item.evidence.map(row => {
+      const quote = element('blockquote', row.text);
+      if (row.locus && row.folio) {
+        const args = { folio: row.folio, locus: row.locus };
+        if (row.position) args.position = row.position;
+        const label = row.position ? `${row.locus} · word ${row.position}` : row.locus;
+        const marker = element('cite');
+        marker.append(sourceLink(label, 'http://127.0.0.1:8769/facsimiles?' + new URLSearchParams(args)));
+        quote.append(marker);
+      }
+      return quote;
+    }), controls);
 }
 
 function renderResults(rows, type, summary) {
@@ -295,7 +332,7 @@ function showCorpora(runs) {
     heading.append(element('small', sample.author + ' · ' + sample.category, 'muted'));
     const result = runs[sample.id];
     row.append(heading, ...['tokens', 'relations', 'cvForms', 'syntaxMatches'].map(key =>
-      element('td', result ? number.format(result[key]) : '—')));
+      element('td', result?.[key] == null ? '—' : number.format(result[key]))));
     return row;
   });
   $('#corpus-rows').replaceChildren(...rows);
@@ -323,8 +360,17 @@ $('#graph-form').addEventListener('submit', event => { event.preventDefault(); b
 $('#query-form').addEventListener('submit', event => { event.preventDefault(); find(); });
 mode.addEventListener('change', updateMode);
 sampleControl.addEventListener('change', () => { if (sampleControl.value) loadSample(sampleControl.value); });
+formatControl.addEventListener('change', () => {
+  sampleId++;
+  sampleControl.value = '';
+  sourceSegments = undefined;
+  $('#source-meta').replaceChildren();
+  if (textInput.value.trim()) build();
+  else updateFormat();
+});
 textInput.addEventListener('input', () => {
   sampleId++;
+  sourceSegments = undefined;
   sampleControl.value = '';
   $('#source-meta').replaceChildren();
 });
