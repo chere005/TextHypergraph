@@ -102,3 +102,9 @@ footer { padding-block:1.2rem 1.45rem; }
 .neighbors > div { display:grid; gap:.35rem; width:100%; }
 .neighbors > div > div { display:flex; flex-wrap:wrap; gap:.35rem; }
 .neighbors button { font-family:ui-monospace,monospace; }
+.sample-control { min-width:0; max-width:100%; }
+#sample { width:min(22rem,100%); text-overflow:ellipsis; }
+@media(max-width:600px) {
+  .sample-control { display:grid; width:100%; grid-template-columns:auto minmax(0,1fr); }
+  #sample { width:100%; }
+}

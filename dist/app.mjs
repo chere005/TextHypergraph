@@ -3,6 +3,7 @@ import { createNetwork } from './network.mjs';
 
 const $ = selector => document.querySelector(selector);
 const number = new Intl.NumberFormat('en');
+const quantity = (count, single, plural = single + 's') => number.format(count) + ' ' + (count === 1 ? single : plural);
 const textInput = $('#source-text');
 const sampleControl = $('#sample');
 const buildStatus = $('#build-status');
@@ -112,7 +113,7 @@ async function build() {
     $('#graph-totals').textContent = `${number.format(graph.words.length)} distinct words · ${number.format(graph.edges.length)} relations · ${number.format(graph.windowCount)} windows`;
     $('#download').disabled = !graph.words.length;
     $('#search').disabled = !graph.words.length;
-    status(buildStatus, `${number.format(graph.tokens.length)} tokens in ${number.format(graph.sentences.length)} sentences.`);
+    status(buildStatus, `${quantity(graph.tokens.length, 'token')} in ${quantity(graph.sentences.length, 'sentence')}.`);
     const selected = startWord.value.trim().toLowerCase();
     if (selected && !graph.words.some(([word]) => word === selected)) startWord.value = '';
   } catch (error) {
@@ -253,7 +254,7 @@ function find() {
       syntax.onmessage = ({ data }) => {
         if (data.id !== queryId) return;
         if (data.error) status(queryStatus, data.error, true);
-        else renderResults(data.results, type, `${number.format(data.total)} matches · ${number.format(data.summary.structured)} structured sentences`);
+        else renderResults(data.results, type, `${quantity(data.total, 'match', 'matches')} · ${quantity(data.summary.structured, 'structured sentence')}`);
       };
       syntax.onerror = () => {
         if (current === queryId) status(queryStatus, 'The syntax worker could not load.', true);
@@ -267,7 +268,7 @@ function find() {
       const start = startWord.value.trim();
       const rows = type === 'cv' ? searchCV(graph, $('#cv-pattern').value, { mode: $('#cv-mode').value, start, limit })
         : walkGraph(graph, { start, length: Number($('#walk-length').value), limit });
-      renderResults(rows, type, rows.length === limit ? `Showing first ${limit} matches` : `${number.format(rows.length)} matches`);
+      renderResults(rows, type, rows.length === limit ? `Showing first ${limit} matches` : quantity(rows.length, 'match', 'matches'));
     }
   } catch (error) {
     status(queryStatus, error.message, true);
