@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Turn text into an ordered hypergraph and explore word walks, consonant and vowel shapes, and syntax trees.">
+<meta name="theme-color" content="#10151d">
+<title>Text Hypergraph</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="./favicon.ico">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./app.mjs"></script>
+</head>
+<body>
+<header class="top">
+  <div class="shell top-inner">
+    <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
+    <nav aria-label="Main"><a href="#workspace">Workspace</a><a href="#corpora">Corpus runs</a></nav>
+  </div>
+</header>
+<main class="shell">
+  <div class="heading">
+    <h1>Text Hypergraph</h1>
+    <p>Trace word sequences, consonant and vowel patterns, and syntax.</p>
+  </div>
+
+  <section id="workspace" aria-label="Text analysis workspace" class="workspace">
+    <form class="panel input-panel" id="graph-form">
+      <div class="panel-head">
+        <div><h2>Source text</h2><p>Paste text or load a sample. Analysis stays in your browser.</p></div>
+        <div class="sample-control"><label for="sample">Sample</label><select id="sample"><option value="">Choose a corpus</option></select></div>
+      </div>
+      <label class="sr-only" for="source-text">Source text</label>
+      <textarea id="source-text" rows="6" spellcheck="false" placeholder="Paste a sentence, a story, or a longer text." required></textarea>
+      <div class="input-bottom">
+        <div class="source-meta" id="source-meta"></div>
+        <label for="context-window">Word window</label>
+        <select id="context-window"><option value="0">All, 2–5</option><option value="2">2 words</option><option value="3">3 words</option><option value="4">4 words</option><option value="5">5 words</option></select>
+        <button class="primary" type="submit" id="build">Build hypergraph</button>
+      </div>
+      <p id="build-status" class="status" role="status"></p>
+    </form>
+
+    <div class="results-grid">
+      <section class="panel graph-panel" aria-labelledby="graph-heading">
+        <div class="panel-head">
+          <div><h2 id="graph-heading">Word network</h2><p id="graph-totals">Build a graph to explore its connections.</p></div>
+          <button id="download" type="button" class="secondary" disabled>Graph JSON</button>
+        </div>
+        <div class="graph-frame">
+          <canvas id="network" tabindex="0" aria-label="Interactive word network" aria-describedby="graph-help"></canvas>
+          <div class="canvas-tools" role="group" aria-label="Graph zoom">
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-fit">Fit</button>
+          </div>
+          <p id="graph-load" class="graph-load" role="status"></p>
+          <div id="graph-tip" class="graph-tip" hidden></div>
+        </div>
+        <p class="graph-help" id="graph-help">Drag to pan. Select a word or look it up below.</p>
+        <form class="find-word" id="word-form">
+          <label for="find-word">Word</label><input type="search" id="find-word" placeholder="Find in graph" autocomplete="off" spellcheck="false">
+          <button class="secondary" type="submit">Find</button>
+          <button class="secondary" id="clear-word" type="button" hidden>Clear</button>
+        </form>
+        <p id="word-status" class="status" role="status"></p>
+        <div class="neighbors" id="neighbors" aria-label="Connected words"></div>
+      </section>
+
+      <section class="panel query-panel" aria-labelledby="query-heading">
+        <div class="panel-head">
+          <div><h2 id="query-heading">Patterns</h2><p>Inspect a match in its source text.</p></div>
+        </div>
+        <form id="query-form">
+          <label for="query-mode">Search</label>
+          <select id="query-mode">
+            <option value="cv">Consonant and vowel patterns</option>
+            <option value="walk">Word walks</option>
+            <option value="syntax">Syntax trees</option>
+          </select>
+          <div id="query-cv">
+            <label for="cv-pattern">Letter pattern</label>
+            <input id="cv-pattern" value="CVC" placeholder="CVC CV*" autocomplete="off" spellcheck="false">
+            <p class="muted">C consonant, V vowel, ? one letter, * any length.</p>
+            <label for="cv-mode">Search</label>
+            <select id="cv-mode"><option value="attested">Source sequences</option><option value="walk">Graph walks</option></select>
+          </div>
+          <div id="query-walk" hidden>
+            <label for="walk-length">Walk length</label>
+            <select id="walk-length"><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+          </div>
+          <div id="query-start">
+            <label for="start-word">Start word <span class="muted">optional</span></label>
+            <input id="start-word" placeholder="Any word" autocomplete="off" spellcheck="false">
+          </div>
+          <div id="query-syntax" hidden>
+            <label for="syntax-pattern">Tree pattern</label>
+            <input id="syntax-pattern" value="S(NP,VP)" placeholder="VP(V,NP)" autocomplete="off" spellcheck="false">
+            <p class="muted">S sentence, NP noun phrase, VP verb phrase.</p>
+            <label for="subtree">Words in phrase <span class="muted">optional</span></label>
+            <input id="subtree" placeholder="Any words" autocomplete="off" spellcheck="false">
+          </div>
+          <button id="search" class="primary query-submit" type="submit" disabled>Find matches</button>
+        </form>
+        <p id="query-status" class="status" role="status"></p>
+        <ol id="matches" class="matches"></ol>
+        <div id="evidence" class="evidence" aria-live="polite"></div>
+      </section>
+    </div>
+  </section>
+
+  <section id="corpora" class="panel corpora" aria-labelledby="corpora-heading">
+    <div class="panel-head"><div><h2 id="corpora-heading">Corpus runs</h2><p>All 2–5 word windows. Sample queries use <code>CVC</code> and <code>S(NP,VP)</code>.</p></div></div>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">Corpus</th><th scope="col">Tokens</th><th scope="col">Relations</th><th scope="col">CVC forms</th><th scope="col">Syntax matches</th></tr></thead>
+      <tbody id="corpus-rows"></tbody>
+    </table></div>
+    <p id="corpus-status" class="status" role="status"></p>
+  </section>
+</main>
+<footer class="shell">Paths preserve word order. Syntax trees describe an approximate grammatical analysis.</footer>
+</body>
+</html>

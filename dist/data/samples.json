@@ -1,0 +1,74 @@
+{
+  "samples": [
+    {
+      "id": "lantern",
+      "title": "The Lantern Keeper",
+      "author": "Original demo text",
+      "category": "Short sample",
+      "description": "A short story written for the demo.",
+      "url": "",
+      "file": "lantern.txt",
+      "license": "Original demo text"
+    },
+    {
+      "id": "yellow-wallpaper",
+      "title": "The Yellow Wallpaper",
+      "author": "Charlotte Perkins Gilman",
+      "category": "Fiction",
+      "description": "Complete 1892 short story.",
+      "url": "https://www.gutenberg.org/ebooks/1952",
+      "file": "yellow-wallpaper.txt",
+      "license": "Public domain in the United States"
+    },
+    {
+      "id": "jekyll-and-hyde",
+      "title": "Strange Case of Dr. Jekyll and Mr. Hyde",
+      "author": "Robert Louis Stevenson",
+      "category": "Fiction",
+      "description": "Complete 1886 novella, all 10 chapters.",
+      "url": "https://www.gutenberg.org/ebooks/43",
+      "file": "jekyll-and-hyde.txt",
+      "license": "Public domain in the United States"
+    },
+    {
+      "id": "inferno",
+      "title": "Inferno",
+      "author": "Dante Alighieri, translated by Henry Wadsworth Longfellow",
+      "category": "Poetry",
+      "description": "Complete 1867 English translation, Cantos I–XXXIV.",
+      "url": "https://www.gutenberg.org/ebooks/1001",
+      "file": "inferno.txt",
+      "license": "Public domain in the United States"
+    },
+    {
+      "id": "ecclesiastes",
+      "title": "Ecclesiastes · King James Bible",
+      "author": "King James Version translators",
+      "category": "Scripture",
+      "description": "Complete book, chapters 1–12 and all 222 verses.",
+      "url": "https://www.gutenberg.org/ebooks/10",
+      "file": "ecclesiastes.txt",
+      "license": "Public domain in the United States"
+    },
+    {
+      "id": "natural-selection",
+      "title": "On the Origin of Species · Natural Selection",
+      "author": "Charles Darwin",
+      "category": "Science",
+      "description": "Chapter IV of the 1859 first edition.",
+      "url": "https://www.gutenberg.org/ebooks/1228",
+      "file": "natural-selection.txt",
+      "license": "Public domain in the United States"
+    },
+    {
+      "id": "electric-induction",
+      "title": "Experimental Researches in Electricity · First Series",
+      "author": "Michael Faraday",
+      "category": "Science",
+      "description": "Complete first series, §§1–4 and paragraphs 1–139, read in 1831.",
+      "url": "https://www.gutenberg.org/ebooks/14986",
+      "file": "electric-induction.txt",
+      "license": "Public domain in the United States"
+    }
+  ]
+}

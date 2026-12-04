@@ -1,0 +1,373 @@
+{
+  "lantern": {
+    "tokens": 80,
+    "sentences": 10,
+    "words": 37,
+    "relations": 191,
+    "windows": 220,
+    "cvForms": 7,
+    "syntaxMatches": 9,
+    "walkExamples": [
+      {
+        "words": [
+          "the",
+          "cat",
+          "sat"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "cat",
+          "ran"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "cat",
+          "from"
+        ],
+        "kind": "attested"
+      }
+    ],
+    "cvExamples": [
+      [
+        "cat"
+      ],
+      [
+        "dog"
+      ],
+      [
+        "ran"
+      ]
+    ],
+    "syntaxCoverage": {
+      "total": 10,
+      "structured": 10,
+      "partial": 0,
+      "fragment": 0,
+      "unknown": 0
+    }
+  },
+  "yellow-wallpaper": {
+    "tokens": 6147,
+    "sentences": 398,
+    "words": 1228,
+    "relations": 18618,
+    "windows": 20637,
+    "cvForms": 56,
+    "syntaxMatches": 384,
+    "walkExamples": [
+      {
+        "words": [
+          "i",
+          "don't",
+          "want"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "i",
+          "don't",
+          "like"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "i",
+          "don't",
+          "sleep"
+        ],
+        "kind": "attested"
+      }
+    ],
+    "cvExamples": [
+      [
+        "but"
+      ],
+      [
+        "for"
+      ],
+      [
+        "not"
+      ]
+    ],
+    "syntaxCoverage": {
+      "total": 398,
+      "structured": 280,
+      "partial": 101,
+      "fragment": 17,
+      "unknown": 78
+    }
+  },
+  "jekyll-and-hyde": {
+    "tokens": 25652,
+    "sentences": 1215,
+    "words": 4001,
+    "relations": 80127,
+    "windows": 90817,
+    "cvForms": 90,
+    "syntaxMatches": 959,
+    "walkExamples": [
+      {
+        "words": [
+          "the",
+          "lawyer",
+          "and"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "lawyer",
+          "in"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "lawyer",
+          "i"
+        ],
+        "kind": "attested"
+      }
+    ],
+    "cvExamples": [
+      [
+        "was"
+      ],
+      [
+        "his"
+      ],
+      [
+        "had"
+      ]
+    ],
+    "syntaxCoverage": {
+      "total": 1215,
+      "structured": 718,
+      "partial": 420,
+      "fragment": 77,
+      "unknown": 363
+    }
+  },
+  "inferno": {
+    "tokens": 37432,
+    "sentences": 1776,
+    "words": 5277,
+    "relations": 117292,
+    "windows": 132075,
+    "cvForms": 108,
+    "syntaxMatches": 822,
+    "walkExamples": [
+      {
+        "words": [
+          "the",
+          "other",
+          "side"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "other",
+          "one"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "other",
+          "who"
+        ],
+        "kind": "attested"
+      }
+    ],
+    "cvExamples": [
+      [
+        "not"
+      ],
+      [
+        "his"
+      ],
+      [
+        "was"
+      ]
+    ],
+    "syntaxCoverage": {
+      "total": 1776,
+      "structured": 542,
+      "partial": 1168,
+      "fragment": 66,
+      "unknown": 951
+    }
+  },
+  "ecclesiastes": {
+    "tokens": 6027,
+    "sentences": 219,
+    "words": 920,
+    "relations": 18802,
+    "windows": 21934,
+    "cvForms": 50,
+    "syntaxMatches": 88,
+    "walkExamples": [
+      {
+        "words": [
+          "the",
+          "sun",
+          "and"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "sun",
+          "that"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "sun",
+          "all"
+        ],
+        "kind": "attested"
+      }
+    ],
+    "cvExamples": [
+      [
+        "for"
+      ],
+      [
+        "his"
+      ],
+      [
+        "not"
+      ]
+    ],
+    "syntaxCoverage": {
+      "total": 219,
+      "structured": 35,
+      "partial": 174,
+      "fragment": 10,
+      "unknown": 150
+    }
+  },
+  "natural-selection": {
+    "tokens": 15775,
+    "sentences": 425,
+    "words": 2156,
+    "relations": 49962,
+    "windows": 58872,
+    "cvForms": 51,
+    "syntaxMatches": 294,
+    "walkExamples": [
+      {
+        "words": [
+          "the",
+          "same",
+          "species"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "same",
+          "genus"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "same",
+          "manner"
+        ],
+        "kind": "attested"
+      }
+    ],
+    "cvExamples": [
+      [
+        "for"
+      ],
+      [
+        "but"
+      ],
+      [
+        "can"
+      ]
+    ],
+    "syntaxCoverage": {
+      "total": 425,
+      "structured": 193,
+      "partial": 219,
+      "fragment": 13,
+      "unknown": 199
+    }
+  },
+  "electric-induction": {
+    "tokens": 16179,
+    "sentences": 806,
+    "words": 2009,
+    "relations": 47956,
+    "windows": 58147,
+    "cvForms": 40,
+    "syntaxMatches": 301,
+    "walkExamples": [
+      {
+        "words": [
+          "the",
+          "same",
+          "direction"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "same",
+          "time"
+        ],
+        "kind": "attested"
+      },
+      {
+        "words": [
+          "the",
+          "same",
+          "effects"
+        ],
+        "kind": "attested"
+      }
+    ],
+    "cvExamples": [
+      [
+        "was"
+      ],
+      [
+        "but"
+      ],
+      [
+        "not"
+      ]
+    ],
+    "syntaxCoverage": {
+      "total": 806,
+      "structured": 273,
+      "partial": 245,
+      "fragment": 288,
+      "unknown": 175
+    }
+  }
+}
