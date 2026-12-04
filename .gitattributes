@@ -1,0 +1,2 @@
+# Keep the archived distribution and its original line endings byte-for-byte.
+dist/data/bible/kjv-gutenberg-10.txt -text -diff

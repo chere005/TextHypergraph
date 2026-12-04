@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore a whole collection as an ordered hypergraph or see shared phrases across document planes.">
+<title>Collection hypergraph · Text Hypergraph</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./corpus.css">
+<link rel="stylesheet" href="./patterns.css">
+<link rel="stylesheet" href="./collections.css">
+<script type="module" src="./collections.mjs"></script>
+</head>
+<body>
+<header class="top">
+  <div class="shell top-inner">
+    <a class="brand" href="./"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
+    <nav class="site-nav" aria-label="Main"><a href="./#workspace">Workspace</a><a href="./patterns.html">Pattern graphs</a><a href="./compare.html">Compare</a><a href="./bible.html">Bible</a><a href="./collections.html" aria-current="page">Collections</a></nav>
+  </div>
+</header>
+<main class="shell collection-page">
+  <header class="heading compact-heading collection-heading">
+    <div><h1 id="collection-title">King James Bible</h1><p id="collection-summary" role="status">Loading the collection…</p></div>
+    <div class="collection-actions">
+      <label class="collection-import"><span>Open text files</span><input id="collection-files" type="file" accept=".txt,.md,.text,text/plain" multiple></label>
+      <button id="collection-bible" type="button" hidden>Open King James Bible</button>
+      <a id="collection-download" download hidden>Download full hypergraph</a>
+    </div>
+  </header>
+  <div class="pattern-modes" role="group" aria-label="Collection view">
+    <button id="collection-whole-mode" type="button" aria-pressed="true">Whole graph</button>
+    <button id="collection-planes-mode" type="button" aria-pressed="false">Book planes</button>
+  </div>
+  <div class="pattern-workspace collection-workspace" id="collection-workspace">
+    <section class="panel collection-display" aria-labelledby="collection-graph-heading">
+      <div class="panel-head collection-display-head">
+        <div><h2 id="collection-graph-heading">Ordered relations</h2><p id="collection-scope" class="status"></p></div>
+        <div class="pattern-layout" id="collection-layout-control"><label for="collection-layout">Layout</label><select id="collection-layout"><option value="force">Clusters</option><option value="rings">Rings</option><option value="layers">Layers</option><option value="grid">Grid</option></select></div>
+        <div class="pattern-layout" id="collection-bridge-control" hidden><label for="collection-bridge">Connect by</label><select id="collection-bridge"><option value="relation">Selected relation</option><option value="query">Search word or phrase</option></select></div>
+      </div>
+      <div id="collection-whole-view">
+        <div class="graph-frame collection-frame">
+          <canvas id="network-wires" aria-hidden="true" hidden></canvas>
+          <canvas id="network" tabindex="0" aria-label="Interactive collection hypergraph" aria-describedby="collection-help"></canvas>
+          <p id="collection-graph-status" class="graph-load" role="status"></p><div id="collection-graph-tip" class="graph-tip" hidden></div>
+        </div>
+        <div class="canvas-tools" role="group" aria-label="Hypergraph view">
+          <button id="collection-spin" type="button" disabled>Auto rotate</button>
+          <button id="collection-spatial" type="button" disabled>3D view</button><button id="collection-front" type="button" disabled>Front</button>
+          <button id="collection-in" type="button" aria-label="Zoom in">+</button><button id="collection-out" type="button" aria-label="Zoom out">−</button>
+          <button id="collection-fit" type="button">Fit</button>
+        </div>
+        <p id="collection-help" class="graph-help">Diamonds are ordered relations. Choose a word or relation to explore it across the collection.</p>
+      </div>
+      <div id="collection-planes-view" hidden>
+        <div class="graph-frame collection-frame">
+          <canvas id="document-planes" tabindex="0" aria-label="Interactive 3D document planes" aria-describedby="planes-help"></canvas>
+          <div id="document-tip" class="graph-tip" hidden></div>
+        </div>
+        <div class="canvas-tools" role="group" aria-label="Document plane view">
+          <button id="planes-spin" type="button">Auto rotate</button>
+          <button id="planes-spatial" type="button">3D view</button><button id="planes-front" type="button">Front</button>
+          <button id="planes-in" type="button" aria-label="Zoom in">+</button><button id="planes-out" type="button" aria-label="Zoom out">−</button><button id="planes-fit" type="button">Fit</button>
+          <label for="collection-document">Plane</label><select id="collection-document" aria-label="Focus a document plane"><option value="">All documents</option></select>
+        </div>
+        <p id="planes-help" class="graph-help">Drag to rotate. The line links documents that contain the same word or sequence.</p>
+      </div>
+      <details class="layout-controls" data-layout-controls><summary>Layout settings</summary>
+        <div class="graph-extra-tools canvas-tools" id="collection-extra-tools" role="group" aria-label="Additional graph controls">
+          <button id="collection-orbit" type="button" aria-pressed="true" disabled>Drag to orbit</button>
+          <button id="collection-left" type="button" aria-label="Rotate left" disabled>↶</button><button id="collection-right" type="button" aria-label="Rotate right" disabled>↷</button>
+          <button id="collection-frame" type="button" disabled>Frame selection</button>
+        </div>
+      </details>
+    </section>
+    <section class="panel collection-results" aria-labelledby="collection-results-heading">
+      <div class="panel-head"><div><h2 id="collection-results-heading">Connections</h2><p id="collection-results-status" class="status" role="status"></p></div></div>
+      <form id="collection-search" class="collection-search">
+        <label for="collection-query">Word or phrase</label>
+        <input id="collection-query" type="search" autocomplete="off" spellcheck="false" placeholder="in the beginning">
+        <button type="submit" class="primary">Trace</button>
+      </form>
+      <div class="collection-suggestions" id="collection-suggestions" aria-label="Search examples"></div>
+      <div class="collection-browse" id="collection-browse-tools" hidden>
+        <button id="collection-browse" type="button" aria-pressed="false">Browse all relations</button>
+        <form id="collection-browse-page" hidden>
+          <button id="collection-previous" type="button" aria-label="Previous relations">←</button>
+          <label for="collection-start">Start at</label><input id="collection-start" type="number" min="1" value="1" required>
+          <button type="submit">Go</button><button id="collection-next" type="button" aria-label="Next relations">→</button>
+        </form>
+      </div>
+      <ol class="corpus-bars" id="collection-relations" aria-label="Ordered relations by frequency"></ol>
+      <div class="corpus-inspector collection-inspector" id="collection-detail" aria-live="polite" tabindex="0" aria-label="Selected connection"></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

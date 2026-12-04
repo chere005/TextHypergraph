@@ -1,4 +1,6 @@
 import { createPatternNetwork } from './pattern-network.mjs';
+import { mountLayoutControls } from './layout-controls.mjs';
+import { fillCorpusPicker, readCorpusCatalog } from './corpora.mjs';
 import { createScrollList } from './corpus-scroll.mjs';
 import { facsimileLink, readPatternSource } from './source-links.mjs';
 import { buildGraph } from './engine.mjs';
@@ -6,7 +8,7 @@ import { buildGraph } from './engine.mjs';
 const $ = id => document.getElementById(id);
 const format = new Intl.NumberFormat();
 const descriptions = {
-  cv: { name:'Word shapes', detail:'C = consonant, V = vowel. Each member is a letter class at a numbered position.', placeholder:'CVC', unit:'tokens' },
+  cv: { name:'Word shapes', detail:'C = consonant, V = vowel. Each member is a letter class at a numbered position.', placeholder:'CVC', unit:'word occurrences' },
   'cv-sequences': { name:'Shape sequences', detail:'Each pattern joins the shapes of 2–5 consecutive words.', placeholder:'CVC CV', unit:'windows' },
   syntax: { name:'Syntax', detail:'Each pattern joins a parent category to its immediate children in order.', placeholder:'S(NP,VP)', unit:'occurrences', english:true },
   pos: { name:'Parts of speech', detail:'Each pattern joins the parser’s tags for 2–5 consecutive words.', placeholder:'DET N V', unit:'windows', english:true },
@@ -46,10 +48,14 @@ function renderStatus(text, error = false) {
 
 const network = createPatternNetwork({
   canvas:$('network'), status:$('pattern-graph-status'), tooltip:$('pattern-tip'),
-  orbit:{ wires:$('network-wires'), toggle:$('pattern-orbit'), left:$('pattern-left'), right:$('pattern-right'),
-    front:$('pattern-front'), frame:$('pattern-frame'), help:$('pattern-help') },
+  orbit:{ wires:$('network-wires'), toggle:$('pattern-orbit'), spin:$('pattern-spin'), left:$('pattern-left'), right:$('pattern-right'),
+    front:$('pattern-front'), spatial:$('pattern-spatial'), frame:$('pattern-frame'), help:$('pattern-help') },
   onPattern(pattern) { choose(filtered.find(edge => edge.pattern === pattern), true); },
   onMember(label) { member = member === label ? '' : label; applyFilter(); },
+});
+
+const layoutSettings = mountLayoutControls({ panel:document.querySelector('[data-layout-controls]'),
+  select:$('pattern-layout'), network, params, onChange() { if (sample) syncURL(); },
 });
 
 const patternList = createScrollList($('patterns-list'), index => {
@@ -70,11 +76,10 @@ const patternList = createScrollList($('patterns-list'), index => {
 function syncURL() {
   const query = new URLSearchParams({ sample:sample.id, mode });
   if (selected) query.set('pattern', selected.pattern);
-  const layout = $('pattern-layout').value;
-  if (layout !== 'force') query.set('layout', layout);
+  layoutSettings.writeQuery(query);
   history.replaceState(null, '', '?' + query);
   const workspace = new URLSearchParams({ sample:sample.id });
-  if (layout !== 'force') workspace.set('layout', layout);
+  layoutSettings.writeQuery(workspace);
   $('pattern-workspace-link').href = './?' + workspace + '#workspace';
   if (sample.id === 'workspace') $('pattern-corpus').href = $('pattern-workspace-link').href;
 }
@@ -162,6 +167,7 @@ function showDetails(edge) {
 
 function choose(edge, reveal = false) {
   if (!edge) return;
+  network.pauseSpin();
   selected = edge;
   for (const button of $('patterns-list').querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.pattern === edge.pattern));
@@ -203,14 +209,23 @@ function loadMode(preferred) {
   $('pattern-search').placeholder = descriptions[mode].placeholder;
   $('pattern-export').disabled = true;
   const eva = sample.tokenizer === 'eva';
+  const japanese = sample.tokenizer === 'japanese';
   for (const control of modeButtons) {
-    control.disabled = eva && descriptions[control.dataset.mode].english;
-    control.setAttribute('aria-pressed', String(control.dataset.mode === mode));
+    control.disabled = japanese || (eva && descriptions[control.dataset.mode].english);
+    control.setAttribute('aria-pressed', String(!japanese && control.dataset.mode === mode));
   }
   $('pattern-description').textContent = descriptions[mode].detail + (eva ? ' EVA spelling.' : '');
   $('pattern-corpus').href = corpusHref();
   $('pattern-corpus').textContent = sample.id === 'workspace' ? 'Back to workspace' : 'Corpus details';
   syncURL();
+  if (japanese) {
+    serial++;
+    $('pattern-description').textContent = 'Japanese text is segmented into words in the workspace.';
+    $('pattern-corpus').href = $('pattern-workspace-link').href;
+    $('pattern-corpus').textContent = 'Open word hypergraph';
+    statusUnavailable();
+    return;
+  }
 
   function display(result) {
     dataset = result;
@@ -240,6 +255,11 @@ function loadMode(preferred) {
   worker.postMessage({ id, sample, mode });
 }
 
+function statusUnavailable() {
+  renderStatus('Choose an English or EVA text for these patterns.');
+  $('pattern-graph-status').textContent = 'Word shapes and English grammar are unavailable for this text.';
+}
+
 function loadSample(id, preferred) {
   const next = samples.find(item => item.id === id);
   if (!next) return;
@@ -260,16 +280,12 @@ function loadSample(id, preferred) {
 
 async function start() {
   try {
-    const response = await fetch('./data/samples.json');
-    if (!response.ok) throw new Error('Could not load corpus names.');
-    ({ samples } = await response.json());
+    const catalog = await readCorpusCatalog();
+    ({ samples } = catalog);
     const custom = readPatternSource();
     if (custom) samples.unshift({ id:'workspace', title:'Workspace text', ...custom });
-    picker.replaceChildren(...samples.map(item => new Option(item.title, item.id)));
+    fillCorpusPicker(picker, catalog, custom ? [new Option('Workspace text', 'workspace')] : []);
     picker.disabled = false;
-    const layout = params.get('layout');
-    if ([...$('pattern-layout').options].some(option => option.value === layout)) $('pattern-layout').value = layout;
-    network.setLayout($('pattern-layout').value);
     const initial = samples.find(item => item.id === params.get('sample')) ?? samples.find(item => item.id === 'yellow-wallpaper') ?? samples[0];
     loadSample(initial.id, params.get('pattern'));
   } catch (error) { renderStatus(error.message, true); }
@@ -285,7 +301,6 @@ picker.addEventListener('change', () => loadSample(picker.value));
 $('pattern-search').addEventListener('input', () => applyFilter());
 $('pattern-member').addEventListener('click', () => { member = ''; applyFilter(); });
 $('pattern-density').addEventListener('change', showGraph);
-$('pattern-layout').addEventListener('change', event => { network.setLayout(event.target.value); if (sample) syncURL(); });
 $('pattern-zoom-in').addEventListener('click', () => network.zoom(1.4));
 $('pattern-zoom-out').addEventListener('click', () => network.zoom(1 / 1.4));
 $('pattern-fit').addEventListener('click', network.fit);

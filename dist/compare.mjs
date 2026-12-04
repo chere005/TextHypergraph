@@ -1,4 +1,5 @@
 import { corpusCountCell, corpusLink } from './source-links.mjs';
+import { readCorpusCatalog } from './corpora.mjs';
 
 const $ = selector => document.querySelector(selector);
 const integer = new Intl.NumberFormat('en-US');
@@ -7,15 +8,15 @@ const compact = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, notat
 const order = new Intl.Collator('en-US');
 const metrics = {
   tokens: {
-    label: 'Tokens', detail: 'All word occurrences in the corpus.',
+    label: 'Word count', detail: 'A token is one word occurrence. Repeated words count each time.',
   },
   sentences: {
-    label: 'Source units', detail: 'English sentences or uninterrupted readable EVA segments.',
-    rate: ['tokens', 1000, 'Per 1,000 tokens'],
+    label: 'Source units', detail: 'Sentences in English and Japanese, or uninterrupted readable EVA segments.',
+    rate: ['tokens', 1000, 'Per 1,000 words'],
   },
   words: {
-    label: 'Distinct words', detail: 'Unique spellings in the sample. The ratio varies with corpus length.',
-    rate: ['tokens', 1000, 'Per 1,000 tokens'],
+    label: 'Unique words', detail: 'Different spellings in the sample. The ratio varies with corpus length.',
+    rate: ['tokens', 1000, 'Per 1,000 words'],
   },
   relations: {
     label: 'Ordered relations', detail: 'Different word sequences across all windows of two to five words.',
@@ -23,7 +24,7 @@ const metrics = {
   },
   windows: {
     label: 'Observed windows', detail: 'All occurrences of word sequences of two to five words.',
-    rate: ['tokens', 1000, 'Per 1,000 tokens'],
+    rate: ['tokens', 1000, 'Per 1,000 words'],
   },
   cvForms: {
     label: 'CVC word forms', detail: 'Unique spellings matching consonant–vowel–consonant. EVA uses transliteration letters.',
@@ -49,8 +50,8 @@ const metrics = {
     rate: ['syntaxTotal', 100, 'Percent of analyzed sentences'], syntax: true, percent: true,
   },
   syntaxUnknown: {
-    label: 'Unknown tokens', detail: 'Words the English parser leaves unclassified.',
-    rate: ['tokens', 1000, 'Per 1,000 tokens'], syntax: true,
+    label: 'Unclassified words', detail: 'Words the English parser leaves unclassified.',
+    rate: ['tokens', 1000, 'Per 1,000 words'], syntax: true,
   },
 };
 const coverageKeys = { syntaxTotal: 'total', syntaxStructured: 'structured', syntaxPartial: 'partial',
@@ -62,6 +63,8 @@ const controls = {
 };
 const status = $('#compare-status');
 let corpora = [];
+let coverageSort = { key:'title', ascending:true };
+let visibleCoverage = [];
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -129,6 +132,36 @@ function tableRow(sample, columns) {
   return row;
 }
 
+const coverageHeaders = [...document.querySelectorAll('[data-coverage-sort]')];
+
+function renderCoverage() {
+  const { key, ascending } = coverageSort;
+  const direction = ascending ? 1 : -1;
+  const sorted = visibleCoverage.toSorted((first, second) => {
+    if (key === 'title') return direction * order.compare(first.title, second.title);
+    const left = readMetric(first, key);
+    const right = readMetric(second, key);
+    if (left === null || right === null) {
+      if (left !== right) return left === null ? 1 : -1;
+    } else if (left !== right) return direction * (left - right);
+    return order.compare(first.title, second.title);
+  });
+  for (const header of coverageHeaders) {
+    const cell = header.closest('th');
+    if (header.dataset.coverageSort === key) cell.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+    else cell.removeAttribute('aria-sort');
+  }
+  $('#compare-coverage').replaceChildren(...sorted.map(sample => tableRow(sample, Object.keys(coverageKeys))));
+}
+
+for (const header of coverageHeaders) {
+  header.addEventListener('click', () => {
+    const key = header.dataset.coverageSort;
+    coverageSort = { key, ascending:key === coverageSort.key ? !coverageSort.ascending : key === 'title' };
+    renderCoverage();
+  });
+}
+
 function render() {
   const key = controls.metric.value;
   const metric = metrics[key];
@@ -176,7 +209,8 @@ function render() {
   axis.replaceChildren(ticks);
   $('#compare-bars').replaceChildren(...scored.map(row => compareBar(row, key, rate, maximum, reference)));
   $('#compare-raw').replaceChildren(...rows.map(({ sample }) => tableRow(sample, primaryColumns)));
-  $('#compare-coverage').replaceChildren(...rows.map(({ sample }) => tableRow(sample, Object.keys(coverageKeys))));
+  visibleCoverage = rows.map(({ sample }) => sample).filter(sample => sample.format === 'english');
+  renderCoverage();
 }
 
 async function read(path) {
@@ -187,8 +221,13 @@ async function read(path) {
 
 async function init() {
   try {
-    const [{ samples }, runs] = await Promise.all([read('./data/samples.json'), read('./data/runs.json')]);
-    corpora = samples.map(sample => ({ ...sample, format: sample.tokenizer === 'eva' ? 'eva' : 'english', run: runs[sample.id] }));
+    const [catalog, baseRuns, japaneseRuns] = await Promise.all([
+      readCorpusCatalog(), read('./data/runs.json'), read('./data/japanese-runs.json').catch(() => ({})),
+    ]);
+    const samples = [...catalog.featured, ...(catalog.japanese?.samples ?? [])];
+    const runs = { ...baseRuns, ...japaneseRuns };
+    corpora = samples.filter(sample => runs[sample.id]).map(sample => ({ ...sample, format:sample.tokenizer ?? 'english', run:runs[sample.id] }));
+    if (corpora.some(sample => sample.format === 'japanese')) controls.format.append(new Option('Japanese', 'japanese'));
     controls.metric.replaceChildren(...Object.entries(metrics).map(([key, item]) => new Option(item.label, key)));
     controls.metric.value = 'relations';
     controls.baseline.append(...corpora.map(sample => new Option(sample.title, sample.id)));

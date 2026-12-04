@@ -1,6 +1,7 @@
 import { buildGraph, cvPattern, matchCV } from './engine.mjs';
 import { filterSequences, indexSequences, readWindow, windowLengths } from './corpus-sequences.mjs';
 import { createScrollList } from './corpus-scroll.mjs';
+import { fillCorpusPicker, readCorpusCatalog } from './corpora.mjs';
 import { corpusLink, facsimileLink } from './source-links.mjs';
 
 const $ = id => document.getElementById(id);
@@ -319,7 +320,7 @@ const vocabularyResults = createScrollList($('word-list'), index => {
 function drawWords() {
   const query = $('word-search').value.trim();
   const search = graph.tokenizer === 'eva' ? query : query.toLocaleLowerCase('en');
-  const pattern = $('shape-search').value.trim().toUpperCase();
+  const pattern = graph.tokenizer === 'japanese' ? '' : $('shape-search').value.trim().toUpperCase();
   setSelection($('shape-list'), pattern);
   if (pattern && !/^[CV?*]+$/.test(pattern)) {
     wordResults = [];
@@ -534,10 +535,10 @@ function setSyntaxView(view) {
   } else requestSyntax();
 }
 
-function setupSyntax(eva, run, params) {
-  $('syntax-controls').hidden = eva;
-  if (eva) {
-    $('grammar-note').textContent = 'English syntax analysis is unavailable for Voynich EVA.';
+function setupSyntax(english, run, params) {
+  $('syntax-controls').hidden = !english;
+  if (!english) {
+    $('grammar-note').textContent = 'The syntax parser runs on English texts.';
     return;
   }
   syntax.coverage = run?.syntaxCoverage;
@@ -559,17 +560,61 @@ function setupSyntax(eva, run, params) {
   drawSyntaxChart();
 }
 
+const sectionLinks = [...document.querySelectorAll('.corpus-nav a')];
+const sectionPositions = new Map();
+let activeSection;
+
+function showSection(id) {
+  const next = sectionLinks.find(link => !link.hidden && link.hash === '#' + id) ?? sectionLinks[0];
+  const section = $(next.hash.slice(1));
+  if (section === activeSection) return;
+  if (activeSection) {
+    for (const pane of activeSection.querySelectorAll('.corpus-bars,.corpus-inspector')) sectionPositions.set(pane, pane.scrollTop);
+  }
+  for (const link of sectionLinks) {
+    const active = link === next;
+    $(link.hash.slice(1)).hidden = !active;
+    if (active) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+  activeSection = section;
+  requestAnimationFrame(() => {
+    if (section !== activeSection) return;
+    for (const pane of section.querySelectorAll('.corpus-bars,.corpus-inspector')) {
+      if (sectionPositions.has(pane)) pane.scrollTop = sectionPositions.get(pane);
+    }
+  });
+}
+
+function sectionFromAddress() {
+  const target = $(location.hash.slice(1))?.closest('.corpus-section')?.id;
+  if (target) return target;
+  const view = new URLSearchParams(location.search).get('view');
+  return view === 'syntax' ? 'grammar' : (view === 'cvc' || view === 'spellings') ? 'vocabulary' : 'sequences';
+}
+
+for (const link of sectionLinks) {
+  link.addEventListener('click', event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    showSection(link.hash.slice(1));
+  });
+}
+window.addEventListener('hashchange', () => showSection(sectionFromAddress()));
+
 function setupAnalysis(sample, run, params) {
   sampleId = sample.id;
   const eva = graph.tokenizer === 'eva';
+  const japanese = graph.tokenizer === 'japanese';
+  const english = graph.tokenizer === 'english';
+  $('corpus-content').classList.toggle('corpus-no-cv', japanese);
   const sections = eva ? new Set(graph.sentences.map(row => row.folio)).size : graph.sentences.length;
   sequenceIndex = indexSequences(graph);
-  lexicon = graph.words.map(([word, count], id) => ({ id, word, count, shape:cvPattern(word), positions:[] }));
+  lexicon = graph.words.map(([word, count], id) => ({ id, word, count, shape:japanese ? '' : cvPattern(word), positions:[] }));
   graph.tokens.forEach((token, at) => lexicon[token.id].positions.push(at));
   const stats = [
-    ['Word tokens', graph.tokens.length], ['Distinct spellings', graph.words.length, 'words'],
+    ['Word count', graph.tokens.length], ['Unique words', graph.words.length, 'words'],
     ['Observed windows', graph.windowCount, 'windows'], ['Ordered relations', graph.edges.length, 'relations'],
-    ['CVC forms', lexicon.filter(item => item.shape === 'CVC').length, 'cvForms'],
+    ...(!japanese ? [['CVC forms', lexicon.filter(item => item.shape === 'CVC').length, 'cvForms']] : []),
     [eva ? 'Manuscript surfaces' : 'Sentences', sections],
   ];
   for (const [name, value, metric] of stats) {
@@ -588,11 +633,16 @@ function setupAnalysis(sample, run, params) {
   for (const [id, mode] of [['sequence-pattern-graph', 'cv-sequences'], ['word-pattern-graph', 'cv'], ['syntax-pattern-graph', 'syntax']]) {
     $(id).href = './patterns.html?' + new URLSearchParams({ sample:sample.id, mode });
   }
-  $('syntax-pattern-graph').hidden = eva;
+  $('patterns-link').href = './patterns.html?' + new URLSearchParams({ sample:sample.id });
+  $('syntax-pattern-graph').hidden = !english;
+  $('grammar-link').hidden = !english;
+  $('word-pattern-graph').hidden = $('sequence-pattern-graph').hidden = japanese;
+  for (const control of document.querySelectorAll('[data-latin-cv]')) control.hidden = japanese;
   $('source-description').textContent = [sample.description, sample.license].join(' · ');
   $('source-method').textContent = eva
     ? 'Exact EVA spellings. Windows stop at drawing breaks, unreadable text, and locus boundaries.'
-    : 'Windows stay within sentences. Matching ignores English capitalization.';
+    : japanese ? 'Words follow Japanese segmentation. Windows stay within sentences.'
+      : 'Windows stay within sentences. Matching ignores English capitalization.';
   $('text-link').href = './data/' + sample.file;
   $('upstream-link').hidden = !sample.url;
   if (sample.url) $('upstream-link').href = sample.url;
@@ -601,7 +651,8 @@ function setupAnalysis(sample, run, params) {
     $('location-link').hidden = false;
   }
   if (eva) $('vocab-note').textContent = 'Search exact EVA spellings or patterns in their written letters.';
-  setupSyntax(eva, run, params);
+  if (japanese) $('vocab-note').textContent = 'Search words in the segmented Japanese text.';
+  setupSyntax(english, run, params);
   const view = params.get('view');
   if (view === 'windows') {
     const sequence = params.get('sequence') ?? '';
@@ -612,25 +663,27 @@ function setupAnalysis(sample, run, params) {
     $('relation-exact').checked = exact;
   }
   changeSequenceView(view === 'windows' ? 'windows' : 'relations', undefined, integerParam(params, 'offset', 0));
-  if (view === 'cvc') $('shape-search').value = 'CVC';
+  if (view === 'cvc' && !japanese) $('shape-search').value = 'CVC';
   if (view === 'spellings') {
-    $('shape-search').value = params.get('shape') ?? '';
+    if (!japanese) $('shape-search').value = params.get('shape') ?? '';
     $('word-search').value = params.get('word') ?? '';
   }
-  drawShapeChart();
+  if (!japanese) drawShapeChart();
   drawWords();
+  showSection(sectionFromAddress());
   $('corpus-content').hidden = false;
 }
 
 async function start() {
   try {
-    const {samples} = await read('./data/samples.json');
+    const catalog = await readCorpusCatalog();
+    const { samples } = catalog;
     const params = new URLSearchParams(location.search);
     const wanted = params.get('sample');
     const matched = samples.find(item => item.id === wanted);
     const sample = matched || samples[0];
     const picker = $('corpus-select');
-    picker.replaceChildren(...samples.map(item => new Option(item.title, item.id)));
+    fillCorpusPicker(picker, catalog);
     picker.value = sample.id;
     picker.disabled = false;
     picker.addEventListener('change', () => {

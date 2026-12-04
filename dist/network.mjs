@@ -1,24 +1,45 @@
 import { createOrbitWires, orbitDistance } from './orbit-wires.mjs';
 
 const layouts = new Set(['force', 'rings', 'layers', 'grid']);
+const defaultSettings = { spread: 0.55, depth: 0.65, pull: 0.45 };
+const spatialPose = { yaw: -Math.PI / 6, pitch: Math.PI / 9 };
+const spinSpeed = 0.07;
 
 export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMessage = 'No words in this text.' }) {
   const ctx = canvas.getContext('2d');
   const view = { width: 1, height: 1, density: 1 };
   const camera = { x: 0, y: 0, scale: 1, fit: 1 };
   const orientation = { yaw: 0, pitch: 0 };
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const extent = 1050;
   let model, positions, overview, worker, frame, drag, selected;
-  let flat, spatial, rotated, wire, fallbackWires, pendingOrientation;
-  let orbitEnabled = false;
+  let flat, spatial, rotated, depths, wire, fallbackWires, pendingOrientation;
+  let orbitEnabled = true;
+  let automaticPose = true;
+  let appliedDepth;
+  let spinEnabled = !reducedMotion.matches;
+  let spinFrame = false;
+  let spinTime = null;
+  let onScreen = false;
+  let hoverPoint;
   let layout = 'force';
+  let settings = defaultSettings;
   let selfLinks = [];
   let trace = [];
+  let slabs = [];
   const ink = ['#526799', '#6f9fd0', '#78bfcb', '#a3eee2'];
   let lookup = new Map();
 
   function projected(index) {
     return [positions[index * 2] * camera.scale + camera.x, positions[index * 2 + 1] * camera.scale + camera.y];
+  }
+
+  function viewDepth(index) {
+    return positions === rotated ? depths[index] : 0;
+  }
+
+  function markerScale(depth) {
+    return Math.max(0.72, Math.min(1.43, Math.sqrt(orbitDistance / (orbitDistance - depth))));
   }
 
   function makePaths(curved) {
@@ -125,13 +146,75 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     ctx.textBaseline = 'alphabetic';
   }
 
-  function draw() {
+  function layerBounds(points) {
+    const layers = new Map();
+    for (let index = 0; index < points.length; index += 3) {
+      const x = points[index], y = points[index + 1], z = points[index + 2];
+      if (!layers.has(z)) layers.set(z, { z, left:x, right:x, top:y, bottom:y });
+      const bounds = layers.get(z);
+      bounds.left = Math.min(bounds.left, x);
+      bounds.right = Math.max(bounds.right, x);
+      bounds.top = Math.min(bounds.top, y);
+      bounds.bottom = Math.max(bounds.bottom, y);
+    }
+    return layers.size > 1 && layers.size <= 3 ? [...layers.values()] : [];
+  }
+
+  function drawSlabs() {
+    if (!slabs.length || positions !== rotated) return;
+    const { yaw, pitch } = orientation;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    ctx.save();
+    ctx.fillStyle = '#8daac316';
+    ctx.strokeStyle = '#9ab9d458';
+    ctx.lineWidth = 1;
+    for (const { left, right, top, bottom, z } of slabs) {
+      const margin = 40;
+      ctx.beginPath();
+      for (const [index, [x, y]] of [[left - margin, top - margin], [right + margin, top - margin],
+        [right + margin, bottom + margin], [left - margin, bottom + margin]].entries()) {
+        const rx = x * cy + z * sy;
+        const rz = -x * sy + z * cy;
+        const ry = y * cp - rz * sp;
+        const depth = y * sp + rz * cp;
+        const scale = camera.scale * orbitDistance / (orbitDistance - depth);
+        if (index === 0) ctx.moveTo(camera.x + rx * scale, camera.y + ry * scale);
+        else ctx.lineTo(camera.x + rx * scale, camera.y + ry * scale);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function draw(time) {
+    const idleFrame = spinFrame;
     frame = null;
+    spinFrame = false;
+    const spinning = canSpin();
+    if (spinning && spinTime === null) spinTime = time;
+    const elapsed = spinning ? time - spinTime : 0;
+    const frameInterval = orbit.wires.hidden && model?.transitions.length > 2500 ? 72 : 28;
+    if (idleFrame && elapsed < frameInterval) {
+      scheduleSpin();
+      return;
+    }
     const { width, height, density } = view;
     ctx.setTransform(density, 0, 0, density, 0, 0);
     ctx.clearRect(0, 0, width, height);
     if (!positions || !overview) return;
     if (pendingOrientation) applyOrientation();
+    if (spinning) {
+      spinTime = time;
+      if (elapsed > 0) {
+        pendingOrientation = { yaw: (orientation.yaw + spinSpeed * Math.min(elapsed, 100) / 1000) % (Math.PI * 2),
+          pitch: orientation.pitch };
+        applyOrientation(false);
+        if (hoverPoint && !tooltip.hidden) showTooltip(...hoverPoint);
+      }
+    }
+    drawSlabs();
     ctx.globalAlpha = trace.length ? 0.48 : 1;
     if (positions === flat) {
       orbit.wires.hidden = true;
@@ -148,7 +231,8 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     const memberSet = new Set(trace);
     if (selected !== null) memberSet.add(selected);
     const candidates = new Set(memberSet);
-    const dots = new Path2D();
+    const spatialView = positions === rotated;
+    const dots = Array.from({ length: spatialView ? 4 : 1 }, () => new Path2D());
     const highlights = new Path2D();
     const hubs = model.nodeKinds ? new Path2D() : null;
     const activeHubs = hubs ? new Path2D() : null;
@@ -157,8 +241,10 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
       const [x, y] = projected(index);
       if (x < -6 || x > width + 6 || y < -6 || y > height + 6) continue;
       const highlighted = memberSet.has(index);
+      const depth = viewDepth(index);
+      const size = markerScale(depth);
       if (model.nodeKinds?.[index] === 1) {
-        const radius = highlighted ? 7 : 5.5;
+        const radius = (highlighted ? 7 : 5.5) * size;
         const path = highlighted ? activeHubs : hubs;
         path.moveTo(x, y - radius);
         path.lineTo(x + radius, y);
@@ -166,16 +252,20 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
         path.lineTo(x - radius, y);
         path.closePath();
       } else {
-        const radius = highlighted ? 4.5 : model.nodeKinds ? 3.4 : (model.words.length < 120 ? 2.4 : Math.min(2.8, 0.75 + 0.28 * Math.log2(1 + occurrences)) * radiusScale);
-        const path = highlighted ? highlights : dots;
+        const radius = (highlighted ? 4.5 : model.nodeKinds ? 3.4 : (model.words.length < 120 ? 2.4 : Math.min(2.8, 0.75 + 0.28 * Math.log2(1 + occurrences)) * radiusScale)) * size;
+        const band = spatialView ? Math.max(0, Math.min(3, Math.floor(2 + depth / 330))) : 0;
+        const path = highlighted ? highlights : dots[band];
         path.moveTo(x + radius, y);
         path.arc(x, y, radius, 0, Math.PI * 2);
       }
       if (hubs || candidates.size < (model.words.length < 100 || camera.scale > camera.fit * 4 ? 52 : 12)) candidates.add(index);
     }
     ctx.fillStyle = '#a6e6e6';
-    ctx.globalAlpha = trace.length ? 0.45 : 0.88;
-    ctx.fill(dots);
+    const alpha = trace.length ? 0.45 : 0.88;
+    dots.forEach((path, band) => {
+      ctx.globalAlpha = alpha * (spatialView ? 0.5 + band * 0.16 : 1);
+      ctx.fill(path);
+    });
     ctx.fillStyle = '#f2daad';
     ctx.globalAlpha = 0.88;
     ctx.fill(highlights);
@@ -209,9 +299,53 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
       ctx.fillStyle = memberSet.has(index) || model.nodeKinds?.[index] === 1 ? '#f2daad' : '#e2f4ff';
       ctx.fillText(word, labelX, y - 5);
     }
+    scheduleSpin();
   }
 
-  function redraw() { if (!frame) frame = requestAnimationFrame(draw); }
+  function redraw() {
+    spinFrame = false;
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+
+  function rotationAvailable() {
+    return spatial && settings.depth > 0;
+  }
+
+  function canSpin() {
+    return spinEnabled && rotationAvailable() && !drag && onScreen && !document.hidden;
+  }
+
+  function scheduleSpin() {
+    if (canSpin()) {
+      if (!frame) {
+        spinFrame = true;
+        frame = requestAnimationFrame(draw);
+      }
+    } else {
+      spinTime = null;
+      if (spinFrame) {
+        cancelAnimationFrame(frame);
+        frame = null;
+        spinFrame = false;
+      }
+    }
+  }
+
+  function updateSpin() {
+    if (orbit.spin) {
+      const available = Boolean(rotationAvailable());
+      const enabled = available && spinEnabled;
+      orbit.spin.disabled = !available;
+      orbit.spin.textContent = enabled ? 'Pause rotation' : 'Auto rotate';
+      orbit.spin.setAttribute('aria-pressed', String(enabled));
+    }
+    scheduleSpin();
+  }
+
+  function pauseSpin() {
+    spinEnabled = false;
+    updateSpin();
+  }
 
   function drawFallbackWires() {
     fallbackWires ??= makePaths(false);
@@ -245,14 +379,15 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
 
   function rotate(yaw, pitch) {
     if (!spatial) return;
+    automaticPose = false;
     pendingOrientation = { yaw: yaw % (Math.PI * 2), pitch: Math.max(-1.4, Math.min(1.4, pitch)) };
     redraw();
   }
 
-  function applyOrientation() {
+  function applyOrientation(keepAnchor = true) {
     if (!pendingOrientation) return;
     const anchor = selected ?? trace[0];
-    const before = anchor === undefined ? null : projected(anchor);
+    const before = keepAnchor && anchor !== undefined ? projected(anchor) : null;
     Object.assign(orientation, pendingOrientation);
     pendingOrientation = null;
     fallbackWires = null;
@@ -264,10 +399,12 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
         const rx = x * cy + z * sy;
         const rz = -x * sy + z * cy;
         const ry = y * cp - rz * sp;
-        const perspective = orbitDistance / (orbitDistance - (y * sp + rz * cp));
+        const depth = y * sp + rz * cp;
+        const perspective = orbitDistance / (orbitDistance - depth);
         const point = index / 3 * 2;
         rotated[point] = rx * perspective;
         rotated[point + 1] = ry * perspective;
+        depths[index / 3] = depth;
       }
       positions = rotated;
     } else positions = flat;
@@ -279,6 +416,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   }
 
   function rotateBy(yaw, pitch) {
+    pauseSpin();
     const current = pendingOrientation ?? orientation;
     rotate(current.yaw + yaw, current.pitch + pitch);
   }
@@ -294,12 +432,12 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
 
   function updateControls() {
     for (const button of [orbit.toggle, orbit.left, orbit.right, orbit.front]) button.disabled = !spatial;
+    if (orbit.spatial) orbit.spatial.disabled = !spatial;
     orbit.frame.disabled = !positions || (!trace.length && selected === null);
+    updateSpin();
   }
 
-  function fit(selection) {
-    if (!positions?.length) return;
-    applyOrientation();
+  function fitBounds(selection) {
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (let index = 0; index < (selection?.length ?? positions.length / 2); index++) {
       const i = (selection ? selection[index] : index) * 2;
@@ -310,10 +448,26 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     }
     const scale = Math.min(view.width / (maxX - minX + (selection ? 120 : 280)),
       view.height / (maxY - minY + (selection ? 120 : 240)));
-    if (!selection) camera.fit = scale;
-    camera.scale = Math.min(scale, camera.fit * 40);
-    camera.x = view.width / 2 - (minX + maxX) * camera.scale / 2;
-    camera.y = view.height / 2 - (minY + maxY) * camera.scale / 2;
+    return { scale, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  }
+
+  function captureView() {
+    if (!positions?.length || !camera.fit) return null;
+    applyOrientation();
+    const bounds = fitBounds();
+    return { zoom: camera.scale / camera.fit,
+      x: camera.x + bounds.x * camera.scale - view.width / 2,
+      y: camera.y + bounds.y * camera.scale - view.height / 2 };
+  }
+
+  function fit(selection, previousView) {
+    if (!positions?.length) return;
+    applyOrientation();
+    const bounds = fitBounds(selection);
+    if (!selection) camera.fit = bounds.scale;
+    camera.scale = Math.min(bounds.scale * (previousView?.zoom ?? 1), camera.fit * 40);
+    camera.x = view.width / 2 - bounds.x * camera.scale + (previousView?.x ?? 0);
+    camera.y = view.height / 2 - bounds.y * camera.scale + (previousView?.y ?? 0);
     redraw();
   }
 
@@ -344,14 +498,14 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     orbit.wires.hidden = true;
     model = graph;
     lookup = new Map(model.words.map(([word], index) => [word, index]));
-    flat = positions = spatial = rotated = overview = wire = pendingOrientation = fallbackWires = null;
-    orientation.yaw = orientation.pitch = 0;
-    drag = null;
+    if (pendingOrientation) Object.assign(orientation, pendingOrientation);
+    flat = positions = spatial = rotated = depths = overview = wire = pendingOrientation = fallbackWires = null;
+    drag = hoverPoint = null;
     delete canvas.dataset.dragging;
     tooltip.hidden = true;
     selected = null;
     trace = [];
-    setOrbitMode(false);
+    setOrbitMode(orbitEnabled);
     updateControls();
     redraw();
     if (!model.words.length) {
@@ -367,10 +521,17 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     const currentWorker = worker = new Worker('./layout.js');
     currentWorker.onmessage = event => {
       if (worker !== currentWorker) return;
+      const previousView = captureView();
+      let pose = orientation;
+      if (automaticPose && settings.depth === 0) pose = { yaw: 0, pitch: 0 };
+      else if (automaticPose && !appliedDepth) pose = spatialPose;
+      appliedDepth = settings.depth;
       wire?.dispose();
       flat = positions = event.data.positions;
       spatial = event.data.spatial;
+      slabs = spatial && layout === 'layers' ? layerBounds(spatial) : [];
       rotated = new Float32Array(positions.length);
+      depths = new Float32Array(positions.length / 2);
       fallbackWires = null;
       wire = spatial ? createOrbitWires(orbit.wires, spatial, model.transitions) : null;
       selfLinks = model.transitions.filter(([from, to]) => from === to).map(([from]) => from);
@@ -378,9 +539,12 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
       currentWorker.terminate();
       worker = null;
       status.textContent = '';
-      if (orientation.yaw || orientation.pitch) pendingOrientation ??= { ...orientation };
+      if (spatial) {
+        pendingOrientation = { ...pose };
+        applyOrientation(false);
+      }
       updateControls();
-      fit();
+      fit(undefined, previousView);
     };
     currentWorker.onerror = () => {
       if (worker !== currentWorker) return;
@@ -389,13 +553,25 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
       status.textContent = 'The network could not be drawn.';
     };
     currentWorker.postMessage({ size: model.words.length, edges: model.edges.map(edge => edge.slice(0, 2)),
-      preset: layout, weights: model.words.map(([, count]) => count), kinds: model.nodeKinds });
+      preset: layout, weights: model.words.map(([, count]) => count), kinds: model.nodeKinds, settings });
   }
 
-  function setLayout(name) {
-    if (!layouts.has(name) || layout === name) return;
+  function setLayout(name, updates) {
+    if (!layouts.has(name)) return;
+    const next = { ...settings };
+    for (const key of Object.keys(next)) {
+      if (Number.isFinite(updates?.[key])) next[key] = Math.max(0, Math.min(1, updates[key]));
+    }
+    if (layout === name && Object.keys(next).every(key => next[key] === settings[key])) return;
     layout = name;
+    settings = next;
+    updateSpin();
     if (model?.words.length) arrange();
+  }
+
+  function spatialView() {
+    rotate(spatialPose.yaw, spatialPose.pitch);
+    fit();
   }
 
   function select(word, center = false) {
@@ -424,18 +600,30 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   }
 
   function nearest(x, y) {
-    let distance = 121;
+    let distance = 1;
+    let closestDepth = -Infinity;
     let word = '';
     for (let index = 0; index < model.words.length; index++) {
       const dx = positions[index * 2] * camera.scale + camera.x - x;
       const dy = positions[index * 2 + 1] * camera.scale + camera.y - y;
-      const delta = dx * dx + dy * dy;
-      if (delta < distance) {
+      const depth = viewDepth(index);
+      const radius = 11 * markerScale(depth);
+      const delta = (dx * dx + dy * dy) / (radius * radius);
+      if (delta < distance || (delta === distance && depth > closestDepth)) {
         distance = delta;
+        closestDepth = depth;
         word = model.words[index][0];
       }
     }
     return word;
+  }
+
+  function showTooltip(x, y) {
+    const word = nearest(x, y);
+    tooltip.hidden = !word;
+    tooltip.textContent = model.words[lookup.get(word)]?.[2] ?? word;
+    tooltip.style.left = Math.min(x + 6, view.width - 100) + 'px';
+    tooltip.style.top = Math.max(5, y - 30) + 'px';
   }
 
   canvas.addEventListener('pointerdown', event => {
@@ -449,13 +637,17 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     canvas.setPointerCapture(event.pointerId);
     canvas.dataset.dragging = 'true';
     tooltip.hidden = true;
+    scheduleSpin();
   });
   canvas.addEventListener('pointermove', event => {
     if (!positions) return;
     const [x, y] = at(event);
     if (drag?.id === event.pointerId) {
       const dx = x - drag.x, dy = y - drag.y;
-      drag.moved ||= dx * dx + dy * dy > 25;
+      if (!drag.moved && dx * dx + dy * dy > 25) {
+        drag.moved = true;
+        pauseSpin();
+      }
       if (!drag.moved) return;
       if (drag.rotates) rotate(drag.yaw + dx * 0.008, drag.pitch + dy * 0.008);
       else {
@@ -464,12 +656,9 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
         redraw();
       }
     } else if (event.pointerType === 'mouse') {
+      hoverPoint = [x, y];
       applyOrientation();
-      const word = nearest(x, y);
-      tooltip.hidden = !word;
-      tooltip.textContent = model.words[lookup.get(word)]?.[2] ?? word;
-      tooltip.style.left = Math.min(x + 6, view.width - 100) + 'px';
-      tooltip.style.top = Math.max(5, y - 30) + 'px';
+      showTooltip(x, y);
     }
   });
   canvas.addEventListener('pointerup', event => {
@@ -478,17 +667,24 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     const moved = drag.moved || Math.hypot(x - drag.x, y - drag.y) > 5;
     drag = null;
     delete canvas.dataset.dragging;
-    if (!moved) {
+    if (moved) pauseSpin();
+    else {
       applyOrientation();
       const word = nearest(x, y);
       if (word) {
+        pauseSpin();
         select(word);
         onWord(word);
       }
     }
+    scheduleSpin();
   });
-  canvas.addEventListener('pointercancel', () => { drag = null; delete canvas.dataset.dragging; });
-  canvas.addEventListener('pointerleave', () => { tooltip.hidden = true; });
+  canvas.addEventListener('pointercancel', () => {
+    drag = null;
+    delete canvas.dataset.dragging;
+    scheduleSpin();
+  });
+  canvas.addEventListener('pointerleave', () => { hoverPoint = null; tooltip.hidden = true; });
   canvas.addEventListener('wheel', event => {
     if (document.activeElement !== canvas && !event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
@@ -503,6 +699,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
       const [x, y] = steps[event.key];
       if (orbitEnabled || event.shiftKey) rotateBy(-x * 0.008, -y * 0.008);
       else {
+        pauseSpin();
         camera.x += x;
         camera.y += y;
         redraw();
@@ -514,10 +711,21 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   const step = Math.PI / 9;
   orbit.left.addEventListener('click', () => rotateBy(-step, 0));
   orbit.right.addEventListener('click', () => rotateBy(step, 0));
-  orbit.front.addEventListener('click', () => { rotate(0, 0); fit(); });
+  orbit.front.addEventListener('click', () => { pauseSpin(); rotate(0, 0); fit(); });
+  orbit.spatial?.addEventListener('click', spatialView);
   orbit.frame.addEventListener('click', () => fit(trace.length ? trace : [selected]));
+  orbit.spin?.addEventListener('click', () => {
+    spinEnabled = !spinEnabled;
+    updateSpin();
+  });
+  new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting && entry.intersectionRatio >= 0.05;
+    scheduleSpin();
+  }, { threshold:0.05 }).observe(canvas);
+  document.addEventListener('visibilitychange', scheduleSpin);
+  reducedMotion.addEventListener('change', event => { if (event.matches) pauseSpin(); });
   orbit.wires.addEventListener('webglcontextlost', redraw);
   orbit.wires.addEventListener('webglcontextrestored', redraw);
   new ResizeObserver(size).observe(canvas);
-  return { load, setLayout, zoom, fit: () => fit(), select, highlight };
+  return { load, setLayout, spatialView, pauseSpin, zoom, fit: () => fit(), select, highlight };
 }

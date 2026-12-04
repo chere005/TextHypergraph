@@ -20,7 +20,8 @@ export function readPatternSource() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(patternSourceKey));
     if (typeof saved?.text === 'string' && saved.text.trim()) {
-      return { text:saved.text, tokenizer:saved.tokenizer === 'eva' ? 'eva' : 'english' };
+      const tokenizer = ['eva', 'japanese'].includes(saved.tokenizer) ? saved.tokenizer : 'english';
+      return { text:saved.text, tokenizer };
     }
   } catch { /* Bundled samples remain available without storage. */ }
   return null;

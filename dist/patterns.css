@@ -13,8 +13,6 @@
 .pattern-legend i { display:inline-block; width:.56rem; height:.56rem; }
 .pattern-diamond { transform:rotate(45deg); background:#deae63; }
 .pattern-dot { border-radius:50%; background:#59b8c6; }
-.pattern-filters { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.65rem; }
-.pattern-filters select { width:100%; }
 .pattern-results .corpus-bars { --corpus-row-height:44px; max-height:clamp(12rem,30vh,18rem); }
 .pattern-results .corpus-bar code { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pattern-inspector { margin-top:.8rem; }

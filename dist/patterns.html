@@ -18,12 +18,12 @@
 <header class="top">
   <div class="shell top-inner">
     <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
-    <nav aria-label="Main"><a id="pattern-workspace-link" href="./#workspace">Workspace</a><a href="./compare.html">Compare</a><a href="./patterns.html" aria-current="page">Pattern graphs</a></nav>
+    <nav class="site-nav" aria-label="Main"><a id="pattern-workspace-link" href="./#workspace">Workspace</a><a href="./patterns.html" aria-current="page">Pattern graphs</a><a href="./compare.html">Compare</a><a href="./bible.html">Bible</a><a href="./collections.html">Collections</a></nav>
   </div>
 </header>
 <main class="shell pattern-page">
-  <div class="heading pattern-heading">
-    <div><h1>Pattern hypergraphs</h1><p id="pattern-description">Explore the structure of each text.</p></div>
+  <div class="heading compact-heading pattern-heading">
+    <div><h1>Pattern graphs</h1><p id="pattern-description">Explore the structure of each text.</p></div>
     <div class="pattern-source"><label for="pattern-sample">Corpus</label><select id="pattern-sample" disabled><option>Loading samples…</option></select><a id="pattern-corpus" href="./#corpora">Corpus details</a></div>
   </div>
   <div class="pattern-modes" role="group" aria-label="Linguistic patterns">
@@ -45,24 +45,28 @@
         <div id="pattern-tip" class="graph-tip" hidden></div>
       </div>
       <div class="canvas-tools" role="group" aria-label="Graph view">
-        <button id="pattern-orbit" type="button" aria-pressed="false" disabled>Rotate</button>
-        <button id="pattern-left" type="button" aria-label="Rotate left" disabled>↶</button>
-        <button id="pattern-right" type="button" aria-label="Rotate right" disabled>↷</button>
+        <button id="pattern-spin" type="button" disabled>Auto rotate</button>
+        <button id="pattern-spatial" type="button" data-spatial-view disabled>3D view</button>
         <button id="pattern-front" type="button" disabled>Front</button>
         <button id="pattern-zoom-in" type="button" aria-label="Zoom in">+</button>
         <button id="pattern-zoom-out" type="button" aria-label="Zoom out">−</button>
         <button id="pattern-fit" type="button">Fit</button>
-        <button id="pattern-frame" type="button" disabled>Frame selection</button>
       </div>
-      <p id="pattern-help" class="graph-help">Drag to pan. Use Rotate to orbit.</p>
+      <details class="layout-controls" data-layout-controls><summary>Layout settings</summary>
+        <div class="graph-extra-tools canvas-tools" role="group" aria-label="Additional graph controls">
+          <button id="pattern-orbit" type="button" aria-pressed="true" disabled>Drag to orbit</button>
+          <button id="pattern-left" type="button" aria-label="Rotate left" disabled>↶</button>
+          <button id="pattern-right" type="button" aria-label="Rotate right" disabled>↷</button>
+          <button id="pattern-frame" type="button" disabled>Frame selection</button>
+          <label for="pattern-density">Graph density</label><select id="pattern-density"><option value="18">18 patterns</option><option value="36" selected>36 patterns</option><option value="72">72 patterns</option></select>
+        </div>
+      </details>
+      <p id="pattern-help" class="graph-help">Drag to orbit. Select a pattern or member to explore.</p>
       <div id="pattern-legend" class="pattern-legend"><span><i class="pattern-diamond" aria-hidden="true"></i>Pattern</span><span><i class="pattern-dot" aria-hidden="true"></i>Member</span><span>Spoke numbers show order.</span></div>
     </section>
     <section class="panel pattern-results" aria-labelledby="pattern-results-heading">
       <div class="panel-head"><div><h2 id="pattern-results-heading">Observed patterns</h2><p id="pattern-status" class="status" role="status">Loading samples…</p></div><button id="pattern-export" type="button" title="Download the complete hypergraph" disabled>Graph JSON</button></div>
-      <div class="pattern-filters">
-        <div class="corpus-search"><label for="pattern-search">Find a pattern</label><input type="search" id="pattern-search" autocomplete="off" spellcheck="false"></div>
-        <div class="corpus-search"><label for="pattern-density">Graph density</label><select id="pattern-density"><option value="18">18 patterns</option><option value="36" selected>36 patterns</option><option value="72">72 patterns</option></select></div>
-      </div>
+      <div class="corpus-search"><label for="pattern-search">Find a pattern</label><input type="search" id="pattern-search" autocomplete="off" spellcheck="false"></div>
       <button id="pattern-member" type="button" hidden></button>
       <ol class="corpus-bars" id="patterns-list" aria-label="Patterns ranked by frequency"></ol>
       <div class="corpus-inspector pattern-inspector" id="pattern-detail" aria-live="polite" tabindex="0" aria-label="Selected pattern and examples"><p class="muted">Select a pattern to see examples.</p></div>

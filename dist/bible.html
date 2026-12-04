@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Download the complete King James Bible and explore all 66 books in Text Hypergraph.">
+<meta name="theme-color" content="#10151d">
+<title>King James Bible · Text Hypergraph</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./bible.css">
+<script type="module" src="./bible.mjs"></script>
+</head>
+<body>
+<header class="top">
+  <div class="shell top-inner">
+    <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
+    <nav class="site-nav" aria-label="Main"><a href="./#workspace">Workspace</a><a href="./patterns.html">Pattern graphs</a><a href="./compare.html">Compare</a><a href="./bible.html" aria-current="page">Bible</a><a href="./collections.html">Collections</a></nav>
+  </div>
+</header>
+<main class="shell bible-page">
+  <header class="heading compact-heading bible-heading">
+    <div><h1>King James Bible</h1><p>66 books · 1,189 chapters · 31,102 verses</p></div>
+    <div class="bible-actions"><a class="primary" href="./collections.html">Whole Bible graph</a><a href="./collections.html?view=planes">Book planes</a><a class="bible-download" href="./data/bible/kjv-gutenberg-10.txt" download>Download Bible</a><a href="https://www.gutenberg.org/ebooks/10">Edition source</a></div>
+  </header>
+  <section class="panel bible-catalog" aria-labelledby="bible-books-title">
+    <h2 id="bible-books-title">Books</h2>
+    <div class="bible-controls">
+      <div><label for="bible-search">Find a book</label><input type="search" id="bible-search" placeholder="Search by title" autocomplete="off"></div>
+      <div><label for="bible-testament">Testament</label><select id="bible-testament"><option value="">Both testaments</option><option>Old Testament</option><option>New Testament</option></select></div>
+    </div>
+    <p class="status" id="bible-status" role="status">Loading book list…</p>
+    <div id="bible-books"></div>
+    <noscript><p class="muted">The complete text is available above. Enable JavaScript to browse individual books.</p></noscript>
+  </section>
+</main>
+<footer class="shell">The analysis texts preserve the words and chapter breaks. The download includes the edition’s verse numbers and front matter.</footer>
+</body>
+</html>

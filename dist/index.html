@@ -16,31 +16,36 @@
 <header class="top">
   <div class="shell top-inner">
     <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
-    <nav aria-label="Main"><a href="#workspace">Workspace</a><a id="workspace-patterns" href="./patterns.html?mode=cv">Pattern graphs</a><a href="#corpora">Corpus runs</a><a href="./compare.html">Compare</a></nav>
+    <nav class="site-nav" aria-label="Main"><a href="#workspace" aria-current="page">Workspace</a><a id="workspace-patterns" href="./patterns.html?mode=cv">Pattern graphs</a><a href="./compare.html">Compare</a><a href="./bible.html">Bible</a><a href="./collections.html">Collections</a></nav>
   </div>
 </header>
 <main class="shell">
-  <div class="heading">
-    <h1>Text Hypergraph</h1>
-    <p>Trace word sequences, consonant and vowel patterns, and syntax.</p>
+  <div class="heading compact-heading">
+    <h1>Word hypergraph</h1>
+    <p>Trace how words occur together in a text.</p>
   </div>
 
   <section id="workspace" aria-label="Text analysis workspace" class="workspace">
     <form class="panel input-panel" id="graph-form">
-      <div class="panel-head">
-        <div><h2>Source text</h2><p>Paste text or load a sample. Analysis stays in your browser.</p></div>
-        <div class="sample-control"><label for="sample">Sample</label><select id="sample"><option value="">Choose a corpus</option></select></div>
+      <div class="source-toolbar">
+        <div class="sample-control"><label for="sample">Text</label><select id="sample"><option value="">Choose a corpus</option></select></div>
+        <a href="#corpora" class="muted">Browse samples</a>
       </div>
-      <label class="sr-only" for="source-text">Source text</label>
-      <textarea id="source-text" rows="6" spellcheck="false" placeholder="Paste a sentence, a story, or a longer text." required></textarea>
-      <div class="input-bottom">
-        <div class="source-meta" id="source-meta"></div>
-        <label for="text-format">Format</label>
-        <select id="text-format"><option value="english">English text</option><option value="eva">Voynich EVA</option></select>
-        <label for="context-window">Word window</label>
-        <select id="context-window"><option value="0">All, 2–5</option><option value="2">2 words</option><option value="3">3 words</option><option value="4">4 words</option><option value="5">5 words</option></select>
-        <button class="primary" type="submit" id="build">Build hypergraph</button>
-      </div>
+      <details id="source-editor" class="layout-controls source-editor">
+        <summary>Edit or paste text</summary>
+        <div class="source-fields">
+          <label class="sr-only" for="source-text">Source text</label>
+          <textarea id="source-text" rows="5" spellcheck="false" placeholder="Paste a sentence, a story, or a longer text." required></textarea>
+          <div class="input-bottom">
+            <div class="source-meta" id="source-meta"></div>
+            <label for="text-format">Format</label>
+            <select id="text-format"><option value="english">English text</option><option value="eva">Voynich EVA</option><option value="japanese">Japanese text</option></select>
+            <label for="context-window">Word window</label>
+            <select id="context-window"><option value="0">All, 2–5</option><option value="2">2 words</option><option value="3">3 words</option><option value="4">4 words</option><option value="5">5 words</option></select>
+            <button class="primary" type="submit" id="build">Build hypergraph</button>
+          </div>
+        </div>
+      </details>
       <p id="build-status" class="status" role="status"></p>
     </form>
 
@@ -48,7 +53,6 @@
       <section class="panel graph-panel" aria-labelledby="graph-heading">
         <div class="panel-head">
           <div><h2 id="graph-heading">Word network</h2><p id="graph-totals">Build a graph to explore its connections.</p></div>
-          <button id="download" type="button" class="secondary" disabled>Graph JSON</button>
         </div>
         <div class="graph-frame">
           <canvas id="network-wires" aria-hidden="true" hidden></canvas>
@@ -57,18 +61,25 @@
           <div id="graph-tip" class="graph-tip" hidden></div>
         </div>
         <div class="canvas-tools" role="group" aria-label="Graph view">
+          <button type="button" id="network-spin" disabled>Auto rotate</button>
           <label for="network-layout">Layout</label>
           <select id="network-layout"><option value="force">Clusters</option><option value="rings">Rings</option><option value="layers">Layers</option><option value="grid">Grid</option></select>
-          <button type="button" id="network-orbit" aria-pressed="false" disabled>Rotate</button>
-          <button type="button" id="network-rotate-left" aria-label="Rotate left" disabled>↶</button>
-          <button type="button" id="network-rotate-right" aria-label="Rotate right" disabled>↷</button>
+          <button type="button" id="network-spatial" data-spatial-view disabled>3D view</button>
           <button type="button" id="network-front" disabled>Front</button>
           <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
           <button type="button" id="zoom-fit">Fit</button>
-          <button type="button" id="network-frame" disabled>Frame selection</button>
         </div>
-        <p class="graph-help" id="graph-help">Drag to pan. Use Rotate to orbit, or hold Shift and drag.</p>
+        <details class="layout-controls" data-layout-controls><summary>Layout settings</summary>
+          <div class="graph-extra-tools canvas-tools" role="group" aria-label="Additional graph controls">
+            <button type="button" id="network-orbit" aria-pressed="true" disabled>Drag to orbit</button>
+            <button type="button" id="network-rotate-left" aria-label="Rotate left" disabled>↶</button>
+            <button type="button" id="network-rotate-right" aria-label="Rotate right" disabled>↷</button>
+            <button type="button" id="network-frame" disabled>Frame selection</button>
+            <button id="download" type="button" class="secondary" disabled>Download JSON</button>
+          </div>
+        </details>
+        <p class="graph-help" id="graph-help">Drag to orbit. Select a word to inspect its connections.</p>
         <form class="find-word" id="word-form">
           <label for="find-word">Word</label><input type="search" id="find-word" placeholder="Find in graph" autocomplete="off" spellcheck="false">
           <button class="secondary" type="submit">Find</button>
@@ -121,9 +132,9 @@
   </section>
 
   <section id="corpora" class="panel corpora" aria-labelledby="corpora-heading">
-    <div class="panel-head"><div><h2 id="corpora-heading">Corpus runs</h2><p>Select a linked count to browse its results.</p></div><a class="panel-link" href="./compare.html">Compare corpora</a></div>
+    <div class="panel-head"><div><h2 id="corpora-heading">Corpus runs</h2><p>Word count includes every word occurrence, also called a token. Unique words count each spelling once.</p></div><a class="panel-link" href="./compare.html">Compare corpora</a></div>
     <div class="table-scroll"><table>
-      <thead><tr><th scope="col">Corpus</th><th scope="col">Tokens</th><th scope="col">Ordered relations</th><th scope="col">Windows</th><th scope="col">CVC forms</th><th scope="col"><code>S(NP,VP)</code> matches</th></tr></thead>
+      <thead><tr><th scope="col">Corpus</th><th scope="col">Word count</th><th scope="col">Unique words</th><th scope="col">Ordered relations</th><th scope="col">Windows</th><th scope="col">CVC forms</th><th scope="col"><code>S(NP,VP)</code> matches</th></tr></thead>
       <tbody id="corpus-rows"></tbody>
     </table></div>
     <p id="corpus-status" class="status" role="status"></p>

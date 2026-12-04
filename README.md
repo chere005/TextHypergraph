@@ -1,12 +1,12 @@
 # Text Hypergraph
 
-A browser-local tool for turning English text and Voynich EVA into ordered hypergraphs, tracing adjacent words, and exploring spelling patterns and English syntax.
+A browser-local tool for turning English, Japanese, and Voynich EVA text into ordered hypergraphs, tracing adjacent words, and exploring spelling patterns and English syntax.
 
 ## Analysis
 
 - Graphs preserve order, repeated words, and source offsets. The default counts every two- through five-word window within a sentence. Identical sequences share a relation.
-- Use **Rotate** or Shift-drag to orbit the graph. The arrow keys rotate while Rotate is active. **Front** restores the flat view, and **Frame selection** fits a word or a trace.
-- **Layout** presets arrange the same connections as force-directed clusters, frequency-ranked rings, layers, or a grid. Layers group words by frequency and separate pattern hubs from members in a pattern graph.
+- Graphs turn slowly by default. Drag to orbit, pause rotation to inspect a word, or use **Front** for a head-on view. **3D view** returns to an angled view. **Layout settings** holds the step rotations and **Frame selection**.
+- **Layout** presets arrange connections as 3D clusters, frequency-ranked shells, stacked layers, or a lattice. Under **Layout settings**, adjust **Spacing**, **Depth**, and **Link pull** for Clusters. Set Depth to zero for a planar layout. These settings travel between the word and pattern workbenches.
 - CV uses written English letters, with A E I O U as vowels and Y as a consonant. Each whitespace-separated pattern describes one word. `?` matches one letter of either class. `*` matches any number.
 - Letter presets follow the selected format. English syntax has tree presets. Both fill the editable pattern and run the search.
 - Walks follow attested adjacent pairs. Evidence shows whether the complete sequence occurs. A recombined walk keeps attested steps and has no full-sequence match.
@@ -22,6 +22,10 @@ The English **Observed patterns** catalog reports the node and its immediate chi
 **Pattern graphs** opens word shapes, 2–5-word shape sequences, English syntax productions, and English part-of-speech sequences. Each diamond represents one distinct ordered pattern. Members are shared vertices, and the numbered spokes on a selected pattern retain order and repeats. Select a member to filter the list, or open a pattern to inspect source examples. The graph shows a configurable number of matching patterns while the list and JSON contain the complete results.
 
 The [sample manifest](dist/data/samples.json) records editions and coverage. The [run results](dist/data/runs.json) are computed from those exact files. They cover an original short sample, complete public-domain fiction, Longfellow's *Inferno*, the KJV *Ecclesiastes*, excerpts from Darwin and Faraday, and the readable ZL3b Voynich manuscript transcription. Voynich retains exact EVA tokens and locus links. Its CV patterns use EVA spelling. The phrase grammar applies to English.
+
+The [King James Bible collection](dist/bible.html) includes the complete Project Gutenberg text and all 66 books. Its [whole hypergraph](dist/collections.html) indexes every ordered 2–5-word window. Use **Browse all relations** to page through 42 relations at a time or jump to a numbered position. The downloadable archive contains every relation and its per-book counts. **Book planes** links books that share a selected word or sequence. Open multiple text files on the same page to use both views with another collection.
+
+The Japanese samples are *The Spider’s Thread*, *The Nose*, and *Ten Nights of Dreams*. Japanese word boundaries use `Intl.Segmenter`. Word count includes repeated occurrences, also called tokens. Unique words count each spelling once.
 
 ```sh
 node --test tests/*.test.mjs

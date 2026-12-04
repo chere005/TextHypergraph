@@ -1,0 +1,29 @@
+{
+  "japanese-spiders-thread": {
+    "tokens": 1747,
+    "sentences": 65,
+    "words": 461,
+    "relations": 5340,
+    "windows": 6365,
+    "cvForms": null,
+    "syntaxMatches": null
+  },
+  "japanese-the-nose": {
+    "tokens": 3622,
+    "sentences": 160,
+    "words": 852,
+    "relations": 11005,
+    "windows": 12890,
+    "cvForms": null,
+    "syntaxMatches": null
+  },
+  "japanese-ten-nights": {
+    "tokens": 9842,
+    "sentences": 641,
+    "words": 1790,
+    "relations": 27672,
+    "windows": 33012,
+    "cvForms": null,
+    "syntaxMatches": null
+  }
+}

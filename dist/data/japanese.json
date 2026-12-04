@@ -1,0 +1,38 @@
+{
+  "title": "Japanese literature",
+  "samples": [
+    {
+      "id": "japanese-spiders-thread",
+      "title": "蜘蛛の糸 · The Spider’s Thread",
+      "author": "Ryūnosuke Akutagawa",
+      "category": "Japanese",
+      "description": "Complete short story, 1918. Ruby readings omitted.",
+      "url": "https://www.aozora.gr.jp/cards/000879/card92.html",
+      "file": "japanese-spiders-thread.txt",
+      "license": "Public domain in the United States",
+      "tokenizer": "japanese"
+    },
+    {
+      "id": "japanese-the-nose",
+      "title": "鼻 · The Nose",
+      "author": "Ryūnosuke Akutagawa",
+      "category": "Japanese",
+      "description": "Complete short story, 1916. Ruby readings omitted.",
+      "url": "https://www.aozora.gr.jp/cards/000879/card42.html",
+      "file": "japanese-the-nose.txt",
+      "license": "Public domain in the United States",
+      "tokenizer": "japanese"
+    },
+    {
+      "id": "japanese-ten-nights",
+      "title": "夢十夜 · Ten Nights of Dreams",
+      "author": "Natsume Sōseki",
+      "category": "Japanese",
+      "description": "Complete ten short chapters, 1908. Ruby readings omitted.",
+      "url": "https://www.aozora.gr.jp/cards/000148/card799.html",
+      "file": "japanese-ten-nights.txt",
+      "license": "Public domain in the United States",
+      "tokenizer": "japanese"
+    }
+  ]
+}

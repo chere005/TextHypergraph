@@ -16,22 +16,29 @@
 <header class="top">
   <div class="shell top-inner">
     <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
-    <nav aria-label="Main"><a href="./#workspace">Workspace</a><a href="./#corpora">Corpus runs</a><a href="./compare.html" aria-current="page">Compare</a></nav>
+    <nav class="site-nav" aria-label="Main"><a href="./#workspace">Workspace</a><a href="./patterns.html">Pattern graphs</a><a href="./compare.html" aria-current="page">Compare</a><a href="./bible.html">Bible</a><a href="./collections.html">Collections</a></nav>
   </div>
 </header>
 <main class="shell comparison" id="comparison">
   <div class="heading comparison-heading">
     <h1>Compare corpora</h1>
-    <p>Compare ordered word relations, vocabulary, spelling patterns, and English syntax.</p>
+    <p>Compare words, repeated phrases, and English syntax across texts.</p>
   </div>
   <section class="panel compare-explorer" aria-labelledby="explorer-title">
     <div class="compare-controls" id="compare-controls" hidden>
-      <div><label for="compare-metric">Metric</label><select id="compare-metric"></select></div>
-      <div><label for="compare-scale">Scale</label><select id="compare-scale" aria-describedby="metric-definition"><option value="raw">Raw count</option><option value="normalized">Normalized</option></select></div>
-      <div><label for="compare-sort">Sort</label><select id="compare-sort"><option value="desc">Highest first</option><option value="asc">Lowest first</option><option value="alpha">Corpus name</option></select></div>
-      <div><label for="compare-format">Writing system</label><select id="compare-format"><option value="all">All corpora</option><option value="english">English</option><option value="eva">Voynich EVA</option></select></div>
-      <div><label for="compare-filter">Find a corpus</label><input type="search" id="compare-filter" placeholder="Title or author"></div>
-      <div><label for="compare-baseline">Reference corpus</label><select id="compare-baseline" aria-describedby="compare-reference"><option value="">None</option></select></div>
+      <div class="compare-control-fields">
+        <div><label for="compare-metric">Metric</label><select id="compare-metric"></select></div>
+        <div><label for="compare-scale">Scale</label><select id="compare-scale" aria-describedby="metric-definition"><option value="raw">Raw count</option><option value="normalized">Normalized</option></select></div>
+        <div><label for="compare-filter">Search</label><input type="search" id="compare-filter" placeholder="Title or author"></div>
+      </div>
+      <details class="compare-advanced">
+        <summary>Advanced filters</summary>
+        <div class="compare-control-fields">
+          <div><label for="compare-sort">Sort</label><select id="compare-sort"><option value="desc">Highest first</option><option value="asc">Lowest first</option><option value="alpha">Corpus name</option></select></div>
+          <div><label for="compare-format">Writing system</label><select id="compare-format"><option value="all">All corpora</option><option value="english">English</option><option value="eva">Voynich EVA</option></select></div>
+          <div><label for="compare-baseline">Reference corpus</label><select id="compare-baseline" aria-describedby="compare-reference"><option value="">None</option></select></div>
+        </div>
+      </details>
     </div>
     <figure class="compare-figure">
       <figcaption>
@@ -46,25 +53,24 @@
     <noscript><p>Enable JavaScript to compare the saved corpus runs.</p></noscript>
   </section>
   <section class="panel compare-data" aria-labelledby="counts-title" id="compare-counts" hidden>
-    <div class="compare-section-title"><h2 id="counts-title">Raw counts</h2><p>Select a linked count to browse its results.</p></div>
+    <div class="compare-section-title"><h2 id="counts-title">Raw counts</h2><p>A token is one word occurrence. Repeated words count each time.</p></div>
     <div class="table-scroll compare-table-scroll" tabindex="0" aria-labelledby="counts-title">
       <table class="compare-table">
-        <thead><tr><th scope="col">Corpus</th><th scope="col">Tokens</th><th scope="col">Source units</th><th scope="col">Distinct words</th><th scope="col">Ordered relations</th><th scope="col">Windows</th><th scope="col">CVC forms</th><th scope="col"><code>S(NP,VP)</code></th></tr></thead>
+        <thead><tr><th scope="col">Corpus</th><th scope="col">Word count</th><th scope="col">Source units</th><th scope="col">Unique words</th><th scope="col">Ordered relations</th><th scope="col">Windows</th><th scope="col">CVC forms</th><th scope="col"><code>S(NP,VP)</code></th></tr></thead>
         <tbody id="compare-raw"></tbody>
       </table>
     </div>
     <details class="compare-coverage">
       <summary>English syntax coverage</summary>
-      <p>Coverage describes the parser’s output. The English parser does not process Voynich EVA.</p>
+      <p>Sort by any column to compare the English parser’s output.</p>
       <div class="table-scroll compare-table-scroll" tabindex="0" aria-label="English syntax coverage counts">
         <table class="compare-table">
-          <thead><tr><th scope="col">Corpus</th><th scope="col">Analyzed sentences</th><th scope="col">Structured</th><th scope="col">Partial</th><th scope="col">Fragments</th><th scope="col">Unknown tokens</th></tr></thead>
+          <thead><tr><th scope="col" aria-sort="ascending"><button type="button" data-coverage-sort="title">Corpus</button></th><th scope="col"><button type="button" data-coverage-sort="syntaxTotal">Analyzed sentences</button></th><th scope="col"><button type="button" data-coverage-sort="syntaxStructured">Structured</button></th><th scope="col"><button type="button" data-coverage-sort="syntaxPartial">Partial</button></th><th scope="col"><button type="button" data-coverage-sort="syntaxFragment">Fragments</button></th><th scope="col"><button type="button" data-coverage-sort="syntaxUnknown">Unclassified words</button></th></tr></thead>
           <tbody id="compare-coverage"></tbody>
         </table>
       </div>
     </details>
   </section>
 </main>
-<footer class="shell compare-footer"><a href="./#workspace">Open the text workbench</a></footer>
 </body>
 </html>

@@ -1,6 +1,7 @@
 const tokenPattern = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’‐‑-][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
 const titles = new Set(['dr', 'hon', 'jr', 'mr', 'mrs', 'ms', 'prof', 'rev', 'sr', 'st']);
 const searchIndexes = new WeakMap();
+let japaneseSegmenter;
 
 export function normalizeWord(word) {
   return word.normalize('NFC').toLowerCase().replaceAll('’', "'").replace(/[‐‑]/g, '-');
@@ -16,7 +17,18 @@ function sentenceBreak(gap, previous, next) {
   return /\s/u.test(gap) || /^\p{Lu}/u.test(next);
 }
 
-function sourceTokens(text) {
+function* wordSpans(text, tokenizer) {
+  if (tokenizer === 'japanese') {
+    japaneseSegmenter ??= new Intl.Segmenter('ja', { granularity:'word' });
+    for (const { segment, index, isWordLike } of japaneseSegmenter.segment(text)) {
+      if (isWordLike) yield [segment, index];
+    }
+  } else {
+    for (const match of text.matchAll(tokenPattern)) yield [match[0], match.index];
+  }
+}
+
+export function sourceTokens(text, tokenizer = 'english') {
   const tokens = [];
   const sentences = [];
   let tokenStart = 0;
@@ -27,9 +39,7 @@ function sourceTokens(text) {
     tokenStart = tokens.length;
   }
 
-  for (const match of text.matchAll(tokenPattern)) {
-    const raw = match[0];
-    const start = match.index;
+  for (const [raw, start] of wordSpans(text, tokenizer)) {
     const previous = tokens.at(-1);
     if (previous && sentenceBreak(text.slice(previous.end, start), previous, raw)) closeSentence();
     tokens.push({
@@ -89,9 +99,9 @@ export function buildGraph(text, width = 0, { tokenizer = 'english', segments } 
   if (width === 'all') width = 0;
   if (typeof width === 'string' && /^[02345]$/.test(width)) width = Number(width);
   if (![0, 2, 3, 4, 5].includes(width)) throw new RangeError('Choose 2–5 words or all context widths.');
-  if (tokenizer !== 'english' && tokenizer !== 'eva') throw new RangeError('Choose English or EVA tokenization.');
+  if (!['english', 'eva', 'japanese'].includes(tokenizer)) throw new RangeError('Choose English, Japanese, or EVA tokenization.');
 
-  const { tokens, sentences } = tokenizer === 'eva' ? evaTokens(text, segments) : sourceTokens(text);
+  const { tokens, sentences } = tokenizer === 'eva' ? evaTokens(text, segments) : sourceTokens(text, tokenizer);
   const sourceUnit = tokenizer === 'eva' ? (segments === undefined ? 'segment' : 'folio') : 'sentence';
   const counts = new Map();
   for (const token of tokens) counts.set(token.word, (counts.get(token.word) || 0) + 1);

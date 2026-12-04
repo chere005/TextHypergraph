@@ -1,0 +1,31 @@
+.collection-heading { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
+.collection-heading h1 { overflow-wrap:anywhere; }
+.collection-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem 1rem; }
+.collection-actions a { font-size:.9rem; }
+.collection-import { display:inline-flex; align-items:center; padding:.48rem .73rem; border:1px solid var(--stroke); border-radius:7px; background:var(--raised); color:var(--ink); cursor:pointer; }
+.collection-import:focus-within { outline:2px solid var(--focus); outline-offset:3px; }
+.collection-import input { position:absolute; width:1px; height:1px; padding:0; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
+.collection-page button[aria-pressed='true'] { color:var(--mint); background:var(--mint-dark); border-color:var(--mint); }
+.collection-workspace[data-view='planes'] .layout-slider:has([data-setting='pull']) { display:none; }
+.collection-frame :is(#network,#document-planes) { display:block; width:100%; height:clamp(395px,57vh,660px); touch-action:none; }
+.collection-frame #document-planes { cursor:grab; }
+.collection-frame #document-planes:active { cursor:grabbing; }
+.collection-frame .graph-load { color:#d9edf7; }
+.collection-search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.32rem .55rem; }
+.collection-search label { grid-column:1/-1; }
+.collection-suggestions { display:flex; flex-wrap:wrap; gap:.36rem; margin:.6rem 0; }
+.collection-suggestions button { padding:.23rem .46rem; font-family:ui-monospace,monospace; font-size:.77rem; }
+.collection-browse { margin:.6rem 0; }
+.collection-browse form { display:flex; align-items:center; flex-wrap:wrap; gap:.32rem; margin:.45rem 0 0; }
+.collection-browse input { width:7rem; padding:.38rem .45rem; }
+.collection-browse button { padding:.34rem .58rem; }
+.collection-results .corpus-bars { --corpus-row-height:48px; max-height:clamp(11rem,33vh,19rem); }
+.collection-inspector { margin-top:.7rem; }
+.collection-inspector h3 { font-family:ui-monospace,monospace; }
+.collection-inspector .muted, .collection-sample { margin-top:.3rem; }
+.collection-sample { display:inline-block; font-size:.85rem; }
+#collection-document { width:min(100%,15rem); text-overflow:ellipsis; }
+@media(max-width:820px) {
+  .collection-frame :is(#network,#document-planes) { height:clamp(330px,48vh,470px); }
+  .collection-results .corpus-bars { max-height:14rem; }
+}

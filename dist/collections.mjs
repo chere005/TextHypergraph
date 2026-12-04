@@ -1,0 +1,462 @@
+import { createPatternNetwork } from './pattern-network.mjs';
+import { createDocumentPlanes } from './document-planes.mjs';
+import { createScrollList } from './corpus-scroll.mjs';
+import { mountLayoutControls } from './layout-controls.mjs';
+
+const $ = id => document.getElementById(id);
+const format = new Intl.NumberFormat();
+const params = new URLSearchParams(location.search);
+const visibleLimit = 42;
+let view = params.get('view') === 'planes' ? 'planes' : 'whole';
+let isBible = true;
+let version = 0;
+let corpus;
+let worker;
+let archiveWorker;
+let archiveRequest = 0;
+let ready = false;
+let request = 0;
+let pendingQuery;
+let result;
+let selected;
+let selectedDocument = '';
+let plotted = [];
+let browsing = false;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function status(id, text, error = false) {
+  const node = $(id);
+  node.textContent = text;
+  node.dataset.error = String(error);
+}
+
+const whole = createPatternNetwork({
+  canvas:$('network'), status:$('collection-graph-status'), tooltip:$('collection-graph-tip'),
+  orbit:{ wires:$('network-wires'), toggle:$('collection-orbit'), spin:$('collection-spin'), left:$('collection-left'), right:$('collection-right'),
+    spatial:$('collection-spatial'), front:$('collection-front'), frame:$('collection-frame'), help:$('collection-help') },
+  onPattern(pattern) {
+    const index = result?.relations.findIndex(edge => edge.pattern === pattern);
+    if (index >= 0) { choose(result.relations[index]); rows.reveal(index); }
+  },
+  onMember:trace,
+});
+
+const planes = createDocumentPlanes({ canvas:$('document-planes'), tooltip:$('document-tip'), spin:$('planes-spin'), onDocument:selectDocument });
+
+const layoutSettings = mountLayoutControls({
+  panel:document.querySelector('[data-layout-controls]'), select:$('collection-layout'), params,
+  network:{ setLayout(preset, settings) {
+    whole.setLayout(preset, settings);
+    planes.setSpread(settings.spread * 100);
+    planes.setDepth(settings.depth * 100);
+  } }, onChange:syncURL,
+});
+
+const rows = createScrollList($('collection-relations'), index => {
+  const edge = result.relations[index];
+  const item = element('li');
+  const button = element('button', undefined, 'corpus-bar');
+  button.type = 'button';
+  button.title = edge.pattern;
+  button.dataset.pattern = edge.pattern;
+  button.setAttribute('aria-controls', 'collection-detail');
+  button.setAttribute('aria-pressed', String(edge === selected));
+  button.append(element('span', edge.pattern), element('small', format.format(edge.count)));
+  button.addEventListener('click', () => choose(edge));
+  item.append(button);
+  return item;
+});
+
+function syncURL() {
+  const query = new URLSearchParams();
+  if (view === 'planes') query.set('view', 'planes');
+  if (isBible && result?.query) query.set('q', result.query);
+  if (isBible && browsing && result?.page) query.set('relation', String(result.page.offset + 1));
+  if (!isBible) query.set('source', 'files');
+  layoutSettings.writeQuery(query);
+  history.replaceState(null, '', './collections.html' + (query.size ? '?' + query : ''));
+}
+
+function choose(edge) {
+  whole.pauseSpin();
+  selected = edge;
+  $('collection-bridge').value = 'relation';
+  for (const button of $('collection-relations').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.pattern === edge.pattern));
+  }
+  showWhole();
+  showPlanes();
+  showEvidence();
+}
+
+function showWhole() {
+  const candidates = result?.relations ?? [];
+  const top = candidates.slice(0, visibleLimit);
+  const list = selected && !top.includes(selected) ? [selected, ...top.slice(0, visibleLimit - 1)] : top;
+  if (list.length !== plotted.length || list.some((edge, index) => edge !== plotted[index])) {
+    plotted = list;
+    whole.load(plotted);
+  }
+  whole.selectPattern(selected?.pattern);
+}
+
+function planeCounts() {
+  if (!corpus) return [];
+  if (result?.query && $('collection-bridge').value === 'query') return result.counts;
+  const counts = corpus.documents.map(() => 0);
+  for (const [index, count] of selected?.counts ?? []) counts[index] = count;
+  return counts;
+}
+
+function planeLabel() {
+  if (result?.query && $('collection-bridge').value === 'query') return result.query;
+  return selected?.pattern || '';
+}
+
+function showPlanes() {
+  const documents = corpus?.documents ?? [];
+  planes.load({ documents, counts:planeCounts() });
+  planes.select(selectedDocument === '' ? undefined : Number(selectedDocument));
+  if (view === 'planes') updateScope();
+}
+
+function selectDocument(index) {
+  selectedDocument = Number.isInteger(index) && index >= 0 ? String(index) : '';
+  $('collection-document').value = selectedDocument;
+  planes.pauseSpin();
+  planes.select(index);
+  showEvidence();
+}
+
+function updateScope() {
+  if (!result) { $('collection-scope').textContent = ''; return; }
+  if (view === 'planes') {
+    const active = planeCounts().filter(count => count > 0).length;
+    const label = planeLabel();
+    $('collection-scope').textContent = label ? `${label} · ${format.format(active)} of ${format.format(corpus.documents.length)} ${isBible ? 'books' : 'documents'}` : '';
+    return;
+  }
+  const relationCount = result.query ? result.relations.length : corpus.totals.relations ?? result.relations.length;
+  if (result.page && plotted.length) {
+    const first = format.format(result.page.offset + 1);
+    const range = plotted.length === 1 ? first : `${first}–${format.format(result.page.offset + plotted.length)}`;
+    $('collection-scope').textContent = `${range} of ${format.format(result.page.total)} ordered relations`;
+  } else {
+    $('collection-scope').textContent = `${format.format(plotted.length)} of ${format.format(relationCount)} ordered relations shown`;
+  }
+}
+
+function originalLink(document, label, example, relation = selected) {
+  const query = new URLSearchParams({ sample:document.id });
+  if (relation) {
+    query.set('view', 'windows');
+    query.set('sequence', relation.pattern);
+    query.set('exact', '1');
+    if (example?.start !== undefined) query.set('offset', example.start);
+  }
+  const link = element('a', label, 'collection-sample');
+  link.href = './corpus.html?' + query + (relation ? '#sequences' : '');
+  return link;
+}
+
+function showEvidence() {
+  const detail = $('collection-detail');
+  detail.replaceChildren();
+  detail.scrollTop = 0;
+  if (view === 'whole') updateScope();
+  if (view === 'planes' && selectedDocument !== '') {
+    const index = Number(selectedDocument);
+    const document = corpus?.documents[index];
+    if (document) {
+      const count = planeCounts()[index] ?? 0;
+      detail.append(element('h3', document.title), element('p', `${format.format(count)} ${count === 1 ? 'occurrence' : 'occurrences'}${planeLabel() ? ' of “' + planeLabel() + '”' : ''}`, 'muted'));
+      if (isBible) detail.append(originalLink(document, 'Open book', undefined,
+        $('collection-bridge').value === 'relation' ? selected : null));
+    }
+  }
+  if (!selected) {
+    detail.append(element('p', 'Select a relation to see examples.', 'muted'));
+    return;
+  }
+  if (!detail.childNodes.length) detail.append(element('h3', selected.pattern),
+    element('p', `${format.format(selected.count)} ${selected.count === 1 ? 'occurrence' : 'occurrences'} · ${format.format(selected.documents)} ${isBible ? 'books' : 'documents'}`, 'muted'));
+  const examples = view === 'planes' && selectedDocument !== ''
+    ? selected.examples.filter(example => example.document === Number(selectedDocument)) : selected.examples;
+  if (!examples.length) {
+    if (isBible && !selected.examples.length && selectedDocument === '') {
+      const books = element('ol', undefined, 'corpus-evidence');
+      for (const [index, count] of selected.counts.slice(0, 4)) {
+        const item = element('li');
+        item.append(originalLink(corpus.documents[index], `${corpus.documents[index].title} · ${format.format(count)}`));
+        books.append(item);
+      }
+      detail.append(element('h4', 'Find in these books'), books);
+    }
+    return;
+  }
+  const list = element('ol', undefined, 'corpus-evidence');
+  for (const example of examples) {
+    const document = corpus.documents[example.document];
+    if (!document) continue;
+    const item = element('li');
+    item.append(element('p', example.text));
+    item.append(isBible ? originalLink(document, document.title, example) : element('p', document.title, 'location'));
+    list.append(item);
+  }
+  detail.append(element('h4', 'In the text'), list);
+}
+
+function setView(next) {
+  view = next;
+  const layered = view === 'planes';
+  $('collection-workspace').dataset.view = view;
+  $('collection-whole-mode').setAttribute('aria-pressed', String(!layered));
+  $('collection-planes-mode').setAttribute('aria-pressed', String(layered));
+  $('collection-whole-view').hidden = layered;
+  $('collection-layout-control').hidden = layered;
+  $('collection-extra-tools').hidden = layered;
+  $('collection-planes-view').hidden = !layered;
+  $('collection-bridge-control').hidden = !layered;
+  $('collection-graph-heading').textContent = layered ? isBible ? 'Book planes' : 'Document planes' : 'Ordered relations';
+  if (layered) showPlanes();
+  showEvidence();
+  syncURL();
+}
+
+function display(data) {
+  result = data;
+  selected = result.relations[0];
+  $('collection-bridge').options[1].disabled = !result.query;
+  $('collection-bridge').value = result.query ? 'query' : 'relation';
+  $('collection-relations').setAttribute('aria-label', data.page ? 'Ordered relations in this range' : 'Ordered relations by frequency');
+  rows.setRows(result.relations.length);
+  const hits = result.matches ?? 0;
+  const label = result.query ? `${format.format(hits)} matches for “${result.query}” · ${format.format(result.relations.length)} relations`
+    : result.page ? `${format.format(result.page.total)} relations · ${isBible ? 'archive order' : 'source order'}`
+    : `${format.format(result.relations.length)} most frequent relations`;
+  status('collection-results-status', label);
+  showWhole();
+  showPlanes();
+  showEvidence();
+  syncURL();
+}
+
+function setupDocuments(data) {
+  corpus.documents = data.documents;
+  corpus.totals = { ...corpus.totals, ...data.totals };
+  corpus.suggested = data.suggested ?? corpus.suggested ?? [];
+  $('collection-document').replaceChildren(new Option(isBible ? 'All books' : 'All documents', ''),
+    ...corpus.documents.map((document, index) => new Option(document.shortTitle ?? document.title, index)));
+  $('collection-document').value = selectedDocument;
+  $('collection-planes-mode').textContent = isBible ? 'Book planes' : 'Document planes';
+  const { tokens, words, windows, relations } = corpus.totals;
+  const totals = [`${format.format(corpus.documents.length)} ${isBible ? 'books' : 'documents'}`, `${format.format(tokens)} words`,
+    `${format.format(words)} unique`, `${format.format(windows)} windows`];
+  if (relations !== undefined) totals.push(`${format.format(relations)} ordered relations`);
+  status('collection-summary', totals.join(' · '));
+  $('collection-suggestions').replaceChildren(...corpus.suggested.slice(0, 5).map(word => {
+    const button = element('button', word);
+    button.type = 'button';
+    button.addEventListener('click', () => trace(word));
+    return button;
+  }));
+  showPlanes();
+}
+
+function sendSearch() {
+  if (!ready || !pendingQuery) return;
+  worker.postMessage({ action:'search', id:++request, query:pendingQuery });
+}
+
+function index() {
+  if (worker || !corpus) return;
+  worker = new Worker(new URL('./collection-worker.mjs', import.meta.url), { type:'module' });
+  const activeWorker = worker;
+  worker.onmessage = ({ data }) => {
+    if (worker !== activeWorker || data.id !== request) return;
+    if (data.error || data.action === 'error') {
+      fail(data.error ?? 'Could not analyze the collection.');
+      return;
+    }
+    if (data.action === 'loaded') {
+      ready = true;
+      setupDocuments(data);
+      if (pendingQuery && !browsing) sendSearch();
+      else if (!result && data.totals.windows) browsePage(0);
+      else if (!result) status('collection-results-status', 'No ordered windows in the uploaded text.');
+      if (!isBible) $('collection-browse-tools').hidden = !data.totals.windows;
+    } else if (data.action === 'result' && !browsing) display(data.result);
+    else if (data.action === 'browsed' && browsing) showArchivePage(data);
+  };
+  worker.onerror = () => fail('Could not analyze the collection.');
+  worker.postMessage({ action:'load', id:++request, documents:corpus.sources });
+}
+
+function fail(message) {
+  worker?.terminate();
+  worker = undefined;
+  ready = false;
+  status('collection-results-status', message, true);
+  $('collection-graph-status').textContent = '';
+}
+
+function trace(input) {
+  if (!corpus) return;
+  const query = input.trim();
+  setBrowsing(false);
+  $('collection-query').value = query;
+  if (!query && corpus.overview) {
+    request++;
+    pendingQuery = undefined;
+    if (!ready && worker) { worker.terminate(); worker = undefined; }
+    display(corpus.overview);
+    return;
+  }
+  pendingQuery = query || corpus.suggested?.[0];
+  if (!pendingQuery) return;
+  status('collection-results-status', ready ? 'Finding matching windows…' : 'Indexing the documents…');
+  if (ready) sendSearch();
+  else index();
+}
+
+function setBrowsing(enabled) {
+  if (browsing !== enabled) {
+    archiveRequest++;
+    browsing = enabled;
+  }
+  $('collection-browse').setAttribute('aria-pressed', String(enabled));
+  $('collection-browse').textContent = enabled ? 'Close relation browser' : 'Browse all relations';
+  $('collection-browse-page').hidden = !enabled;
+}
+
+function showArchivePage({ offset, total, relations }) {
+  const start = $('collection-start');
+  start.max = Math.max(1, total);
+  start.value = offset + 1;
+  $('collection-previous').disabled = !offset;
+  $('collection-next').disabled = offset + relations.length >= total;
+  display({ query:'', relations, page:{ offset, total } });
+}
+
+function browsePage(position) {
+  if (!corpus) return;
+  const total = result?.page?.total ?? corpus.totals.relations;
+  const offset = Math.max(0, total ? Math.min(position, total - 1) : position);
+  setBrowsing(true);
+  $('collection-query').value = '';
+  $('collection-previous').disabled = true;
+  $('collection-next').disabled = true;
+  status('collection-results-status', 'Loading relations…');
+  if (!isBible) {
+    worker.postMessage({ action:'browse', id:++request, offset, limit:visibleLimit });
+    return;
+  }
+  if (!archiveWorker) {
+    archiveWorker = new Worker(new URL('./collection-archive-worker.mjs', import.meta.url), { type:'module' });
+    archiveWorker.onmessage = ({ data }) => {
+      if (!browsing || data.id !== archiveRequest) return;
+      if (data.error) status('collection-results-status', data.error, true);
+      else showArchivePage(data);
+    };
+  }
+  archiveWorker.postMessage({ id:++archiveRequest, offset, limit:visibleLimit });
+}
+
+function resetDataset(bible) {
+  worker?.terminate();
+  worker = undefined;
+  ready = false;
+  result = undefined;
+  selected = undefined;
+  selectedDocument = '';
+  pendingQuery = undefined;
+  corpus = undefined;
+  isBible = bible;
+  setBrowsing(false);
+  rows.setRows(0);
+  $('collection-query').value = '';
+  $('collection-download').hidden = true;
+  $('collection-browse-tools').hidden = true;
+  $('collection-bible').hidden = bible;
+  $('collection-suggestions').replaceChildren();
+  showWhole();
+  showPlanes();
+  showEvidence();
+  return ++version;
+}
+
+async function fetchJSON(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error('Could not load the collection.');
+  return response.json();
+}
+
+async function loadBible(initialQuery, initialRelation) {
+  const id = resetDataset(true);
+  $('collection-title').textContent = 'King James Bible';
+  status('collection-summary', 'Loading the complete Bible graph…');
+  try {
+    const [manifest, summary] = await Promise.all([fetchJSON('./data/bible.json'), fetchJSON('./data/bible/hypergraph.json')]);
+    if (id !== version) return;
+    corpus = {
+      sources:manifest.samples.map(sample => ({ ...sample, title:sample.book, shortTitle:sample.book, group:sample.testament })),
+      overview:{ query:'', relations:summary.relations },
+    };
+    $('collection-download').href = './data/' + summary.download;
+    $('collection-download').hidden = false;
+    $('collection-browse-tools').hidden = false;
+    setupDocuments({ ...summary, documents:summary.documents.map((document, index) => ({
+      ...document, title:corpus.sources[index].title, group:corpus.sources[index].group,
+    })) });
+    display(corpus.overview);
+    setView(view);
+    if (initialQuery) trace(initialQuery);
+    else if (Number.isSafeInteger(initialRelation) && initialRelation > 0) browsePage(initialRelation - 1);
+  } catch (error) { if (id === version) status('collection-summary', error.message, true); }
+}
+
+async function loadFiles(files) {
+  const id = resetDataset(false);
+  $('collection-title').textContent = 'Text collection';
+  status('collection-summary', 'Reading the selected files…');
+  status('collection-results-status', 'Indexing the documents…');
+  try {
+    const sources = await Promise.all(files.map(async (file, index) => ({ id:'file-' + (index + 1),
+      title:file.name.replace(/\.[^.]+$/u, ''), text:await file.text() })));
+    if (id !== version) return;
+    corpus = { sources, documents:[] };
+    setView(view);
+    index();
+  } catch (error) { if (id === version) status('collection-summary', error.message, true); }
+}
+
+$('collection-whole-mode').addEventListener('click', () => setView('whole'));
+$('collection-planes-mode').addEventListener('click', () => setView('planes'));
+$('collection-bridge').addEventListener('change', () => { showPlanes(); showEvidence(); });
+$('collection-document').addEventListener('change', event => selectDocument(event.target.value === '' ? undefined : Number(event.target.value)));
+$('collection-search').addEventListener('submit', event => { event.preventDefault(); trace($('collection-query').value); });
+$('collection-browse').addEventListener('click', () => browsing ? trace('') : browsePage(0));
+$('collection-browse-page').addEventListener('submit', event => { event.preventDefault(); browsePage($('collection-start').valueAsNumber - 1); });
+$('collection-previous').addEventListener('click', () => browsePage((result?.page?.offset ?? 0) - visibleLimit));
+$('collection-next').addEventListener('click', () => browsePage((result?.page?.offset ?? 0) + visibleLimit));
+$('collection-bible').addEventListener('click', () => loadBible());
+$('collection-files').addEventListener('change', event => {
+  const files = [...event.target.files];
+  if (files.length) loadFiles(files);
+  event.target.value = '';
+});
+$('collection-in').addEventListener('click', () => whole.zoom(1.4));
+$('collection-out').addEventListener('click', () => whole.zoom(1 / 1.4));
+$('collection-fit').addEventListener('click', whole.fit);
+$('planes-in').addEventListener('click', () => planes.zoom(1.4));
+$('planes-out').addEventListener('click', () => planes.zoom(1 / 1.4));
+$('planes-fit').addEventListener('click', planes.fit);
+$('planes-front').addEventListener('click', planes.front);
+$('planes-spatial').addEventListener('click', planes.spatialView);
+loadBible(params.get('q'), Number(params.get('relation')));

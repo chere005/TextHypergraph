@@ -15,6 +15,7 @@ export function createOrbitWires(canvas, coordinates, transitions) {
     uniform vec3 camera;
     uniform vec2 viewport;
     out float wireStrength;
+    out float depthCue;
 
     void main() {
       float rx = position.x * yaw.x + position.z * yaw.y;
@@ -26,16 +27,19 @@ export function createOrbitWires(canvas, coordinates, transitions) {
       vec2 clip = screen / viewport * 2.0 - 1.0;
       gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
       wireStrength = strength;
+      depthCue = clamp(dz / 1000.0, -1.0, 1.0);
     }`;
   const fragmentSource = `#version 300 es
     precision highp float;
     in float wireStrength;
+    in float depthCue;
     out vec4 color;
 
     void main() {
       vec3 coolBlue = vec3(0.43, 0.51, 0.74);
       vec3 paleCyan = vec3(0.53, 0.78, 0.91);
-      color = vec4(mix(coolBlue, paleCyan, wireStrength), 0.052 + 0.18 * wireStrength);
+      float emphasis = 0.80 + 0.30 * depthCue;
+      color = vec4(mix(coolBlue, paleCyan, wireStrength), (0.052 + 0.18 * wireStrength) * emphasis);
     }`;
 
   let maxStrength = 1;

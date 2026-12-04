@@ -16,7 +16,7 @@
 <header class="top">
   <div class="shell top-inner">
     <a class="brand" href="./"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
-    <nav aria-label="Main"><a id="workspace-link" href="./#workspace">Workspace</a><a href="./#corpora">Corpus runs</a><a href="./compare.html">Compare</a></nav>
+    <nav class="site-nav" aria-label="Main"><a id="workspace-link" href="./#workspace">Workspace</a><a id="patterns-link" href="./patterns.html">Pattern graphs</a><a href="./compare.html">Compare</a><a href="./bible.html">Bible</a><a href="./collections.html">Collections</a></nav>
   </div>
 </header>
 <main class="shell corpus-page">
@@ -27,8 +27,9 @@
   <p id="load-status" class="status" role="status">Loading corpus…</p>
   <div id="corpus-content" hidden>
     <dl class="corpus-total" id="totals" aria-label="Corpus totals"></dl>
-    <nav class="corpus-nav" aria-label="On this page">
-      <a href="#sequences">Windows and relations</a><a href="#vocabulary">Vocabulary</a><a href="#grammar" id="grammar-link">Syntax</a><a href="#edition">Source</a>
+    <p class="corpus-count-note">A token is one word occurrence. Repeated words count each time.</p>
+    <nav class="corpus-nav" aria-label="Corpus analysis">
+      <a href="#sequences">Sequences</a><a href="#vocabulary">Vocabulary</a><a href="#grammar" id="grammar-link">Syntax</a><a href="#edition">Source</a>
     </nav>
     <section class="panel corpus-section" id="sequences" aria-labelledby="sequences-heading">
       <div class="panel-head"><div><h2 id="sequences-heading">Windows and relations</h2><p id="window-note">Relations group identical ordered windows.</p></div><div class="source-links"><a id="sequence-pattern-graph" href="./patterns.html?mode=cv-sequences">CV sequence graph</a><button id="sequence-download" type="button">Download results</button></div></div>
@@ -53,10 +54,10 @@
         <div class="corpus-results">
           <div class="corpus-search corpus-search-pair">
             <div><label for="word-search">Word</label><input type="search" id="word-search" placeholder="Find a spelling" autocomplete="off" spellcheck="false"></div>
-            <div><label for="shape-search">Letter pattern</label><input type="search" id="shape-search" placeholder="CVC or CV*" autocomplete="off" spellcheck="false" aria-describedby="shape-help"></div>
+            <div data-latin-cv><label for="shape-search">Letter pattern</label><input type="search" id="shape-search" placeholder="CVC or CV*" autocomplete="off" spellcheck="false" aria-describedby="shape-help"></div>
           </div>
-          <p class="status" id="shape-help">C consonant · V vowel · ? one letter · * any length</p>
-          <div id="shape-list" class="shape-list" role="group" aria-label="Letter pattern shortcuts"></div>
+          <p class="status" id="shape-help" data-latin-cv>C consonant · V vowel · ? one letter · * any length</p>
+          <div id="shape-list" class="shape-list" role="group" aria-label="Letter pattern shortcuts" data-latin-cv></div>
           <p class="status corpus-count" id="word-status" role="status"></p>
           <ol class="corpus-bars" id="word-list" aria-label="Ranked word spellings"></ol>
         </div>

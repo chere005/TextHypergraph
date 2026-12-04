@@ -1,5 +1,7 @@
 import { buildGraph, searchCV, cvPattern, walkGraph } from './engine.mjs';
 import { createNetwork } from './network.mjs';
+import { mountLayoutControls } from './layout-controls.mjs';
+import { fillCorpusPicker, readCorpusCatalog } from './corpora.mjs';
 import { cvPresets, syntaxPresets } from './presets.mjs';
 import { corpusCountCell, corpusLink, facsimileLink, patternSourceKey, readPatternSource, sourceLink } from './source-links.mjs';
 
@@ -12,6 +14,7 @@ const formatControl = $('#text-format');
 const patternLink = $('#workspace-patterns');
 const layoutControl = $('#network-layout');
 const syntaxOption = $('#query-mode option[value="syntax"]');
+const cvOption = $('#query-mode option[value="cv"]');
 const buildStatus = $('#build-status');
 const queryStatus = $('#query-status');
 const matches = $('#matches');
@@ -37,11 +40,21 @@ function status(target, text, error = false) {
 
 const network = createNetwork({
   canvas: $('#network'),
-  orbit: { wires: $('#network-wires'), toggle: $('#network-orbit'), left: $('#network-rotate-left'),
-    right: $('#network-rotate-right'), front: $('#network-front'), frame: $('#network-frame'), help: $('#graph-help') },
+  orbit: { wires: $('#network-wires'), toggle: $('#network-orbit'), spin: $('#network-spin'), left: $('#network-rotate-left'),
+    right: $('#network-rotate-right'), front: $('#network-front'), spatial: $('#network-spatial'),
+    frame: $('#network-frame'), help: $('#graph-help') },
   status: $('#graph-load'),
   tooltip: $('#graph-tip'),
   onWord(word) { focusWord(word, false); },
+});
+
+const layoutSettings = mountLayoutControls({ panel:$('[data-layout-controls]'), select:layoutControl, network,
+  params:new URLSearchParams(location.search), onChange() {
+    const url = new URL(location.href);
+    layoutSettings.writeQuery(url.searchParams);
+    history.replaceState(null, '', url);
+    updatePatternLink();
+  },
 });
 
 function updatePatternLink() {
@@ -49,7 +62,7 @@ function updatePatternLink() {
   const query = new URLSearchParams();
   if (sample) query.set('sample', sample);
   query.set('mode', 'cv');
-  if (layoutControl.value !== 'force') query.set('layout', layoutControl.value);
+  layoutSettings.writeQuery(query);
   patternLink.href = './patterns.html?' + query;
 }
 
@@ -63,6 +76,7 @@ function focusWord(text, center = true) {
     return;
   }
   const [word, count] = graph.words[id];
+  network.pauseSpin();
   const groups = [[], []];
   for (const [from, to, weight] of graph.transitions) {
     if (to === id) groups[0].push([from, weight]);
@@ -88,7 +102,10 @@ function focusWord(text, center = true) {
   $('#neighbors').replaceChildren(...links);
   if (mode.value === 'syntax') $('#subtree').value = word;
   else startWord.value = word;
-  status($('#word-status'), `${word} · ${cvPattern(word) || 'no letter pattern'} · ${number.format(count)} occurrences`);
+  const parts = [word];
+  if (graph.tokenizer !== 'japanese') parts.push(cvPattern(word) || 'no letter pattern');
+  parts.push(quantity(count, 'occurrence'));
+  status($('#word-status'), parts.join(' · '));
 }
 
 function clearWord() {
@@ -109,9 +126,11 @@ function clearResults() {
 
 function updateFormat() {
   const eva = formatControl.value === 'eva';
-  syntaxOption.disabled = eva;
-  if (eva && mode.value === 'syntax') {
-    mode.value = 'cv';
+  const japanese = formatControl.value === 'japanese';
+  syntaxOption.disabled = eva || japanese;
+  cvOption.disabled = japanese;
+  if ((syntaxOption.disabled && mode.value === 'syntax') || (cvOption.disabled && mode.value === 'cv')) {
+    mode.value = japanese ? 'walk' : 'cv';
     updateMode();
   }
   $('#cv-help').textContent = eva
@@ -138,11 +157,11 @@ async function build() {
     });
     network.load(graph);
     clearWord();
-    $('#graph-totals').textContent = `${number.format(graph.words.length)} distinct words · ${number.format(graph.edges.length)} relations · ${number.format(graph.windowCount)} windows`;
+    $('#graph-totals').textContent = `${number.format(graph.tokens.length)} words · ${number.format(graph.words.length)} unique · ${number.format(graph.edges.length)} relations · ${number.format(graph.windowCount)} windows`;
     $('#download').disabled = !graph.words.length;
     $('#search').disabled = !graph.words.length;
     const unit = graph.tokenizer === 'eva' ? 'segment' : 'sentence';
-    status(buildStatus, `${quantity(graph.tokens.length, 'token')} in ${quantity(graph.sentences.length, unit)}.`);
+    status(buildStatus, `${quantity(graph.sentences.length, unit)} analyzed.`);
     const selected = graph.tokenizer === 'eva' ? startWord.value.trim() : startWord.value.trim().toLowerCase();
     if (selected && !graph.words.some(([word]) => word === selected)) startWord.value = '';
   } catch (error) {
@@ -354,8 +373,8 @@ const setCVPresets = mountPresets($('#query-cv'), $('#cv-pattern'), 'cv-preset',
 setCVPresets(cvPresets.english);
 mountPresets($('#query-syntax'), $('#syntax-pattern'), 'syntax-preset', 'Tree presets')(syntaxPresets);
 
-function showCorpora(runs) {
-  const rows = samples.map(sample => {
+function showCorpora(runs, corpusList) {
+  const rows = corpusList.map(sample => {
     const row = element('tr');
     const heading = element('td');
     const load = element('button', 'Load', 'secondary');
@@ -365,7 +384,7 @@ function showCorpora(runs) {
     heading.append(load, corpusLink(sample));
     heading.append(element('small', sample.author + ' · ' + sample.category, 'muted'));
     const result = runs[sample.id];
-    row.append(heading, ...['tokens', 'relations', 'windows', 'cvForms', 'syntaxMatches'].map(key =>
+    row.append(heading, ...['tokens', 'words', 'relations', 'windows', 'cvForms', 'syntaxMatches'].map(key =>
       corpusCountCell(sample, key, result?.[key] == null ? null : number.format(result[key]))));
     return row;
   });
@@ -375,17 +394,13 @@ function showCorpora(runs) {
 async function init() {
   try {
     const params = new URLSearchParams(location.search);
-    const layout = params.get('layout');
-    if ([...layoutControl.options].some(option => option.value === layout)) {
-      layoutControl.value = layout;
-      network.setLayout(layout);
-    }
-    const { samples: list } = await lookupJSON('./data/samples.json');
-    samples = list;
-    sampleControl.replaceChildren(new Option('Choose a corpus', ''),
-      ...samples.map(sample => new Option(sample.title, sample.id)));
-    showCorpora({});
-    const runs = lookupJSON('./data/runs.json').then(showCorpora)
+    const catalog = await readCorpusCatalog();
+    samples = catalog.samples;
+    fillCorpusPicker(sampleControl, catalog, [new Option('Choose a corpus', '')]);
+    const shown = [...catalog.featured, ...(catalog.japanese?.samples ?? [])];
+    showCorpora({}, shown);
+    const runs = Promise.all([lookupJSON('./data/runs.json'), lookupJSON('./data/japanese-runs.json').catch(() => ({}))])
+      .then(([primary, japanese]) => showCorpora({ ...primary, ...japanese }, shown))
       .catch(error => status($('#corpus-status'), error.message, true));
     const requested = samples.find(sample => sample.id === params.get('sample'));
     const custom = params.get('sample') === 'workspace' && readPatternSource();
@@ -451,13 +466,8 @@ textInput.addEventListener('input', () => {
   updatePatternLink();
 });
 $('#download').addEventListener('click', graphDownload);
-layoutControl.addEventListener('change', () => {
-  network.setLayout(layoutControl.value);
-  updatePatternLink();
-});
 $('#zoom-in').addEventListener('click', () => network.zoom(1.4));
 $('#zoom-out').addEventListener('click', () => network.zoom(1 / 1.4));
 $('#zoom-fit').addEventListener('click', network.fit);
-network.setLayout(layoutControl.value);
 updatePatternLink();
 init();
