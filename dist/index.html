@@ -16,7 +16,7 @@
 <header class="top">
   <div class="shell top-inner">
     <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
-    <nav aria-label="Main"><a href="#workspace">Workspace</a><a href="#corpora">Corpus runs</a></nav>
+    <nav aria-label="Main"><a href="#workspace">Workspace</a><a href="#corpora">Corpus runs</a><a href="./compare.html">Compare</a></nav>
   </div>
 </header>
 <main class="shell">
@@ -51,16 +51,22 @@
           <button id="download" type="button" class="secondary" disabled>Graph JSON</button>
         </div>
         <div class="graph-frame">
+          <canvas id="network-wires" aria-hidden="true" hidden></canvas>
           <canvas id="network" tabindex="0" aria-label="Interactive word network" aria-describedby="graph-help"></canvas>
-          <div class="canvas-tools" role="group" aria-label="Graph zoom">
-            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
-            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
-            <button type="button" id="zoom-fit">Fit</button>
-          </div>
           <p id="graph-load" class="graph-load" role="status"></p>
           <div id="graph-tip" class="graph-tip" hidden></div>
         </div>
-        <p class="graph-help" id="graph-help">Drag to pan. Select a word or look it up below.</p>
+        <div class="canvas-tools" role="group" aria-label="Graph view">
+          <button type="button" id="network-orbit" aria-pressed="false" disabled>Rotate</button>
+          <button type="button" id="network-rotate-left" aria-label="Rotate left" disabled>↶</button>
+          <button type="button" id="network-rotate-right" aria-label="Rotate right" disabled>↷</button>
+          <button type="button" id="network-front" disabled>Front</button>
+          <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" id="zoom-fit">Fit</button>
+          <button type="button" id="network-frame" disabled>Frame selection</button>
+        </div>
+        <p class="graph-help" id="graph-help">Drag to pan. Use Rotate to orbit, or hold Shift and drag.</p>
         <form class="find-word" id="word-form">
           <label for="find-word">Word</label><input type="search" id="find-word" placeholder="Find in graph" autocomplete="off" spellcheck="false">
           <button class="secondary" type="submit">Find</button>
@@ -113,7 +119,7 @@
   </section>
 
   <section id="corpora" class="panel corpora" aria-labelledby="corpora-heading">
-    <div class="panel-head"><div><h2 id="corpora-heading">Corpus runs</h2><p>All 2–5 word windows. Sample queries use <code>CVC</code> and <code>S(NP,VP)</code>.</p></div></div>
+    <div class="panel-head"><div><h2 id="corpora-heading">Corpus runs</h2><p>All 2–5 word windows. Sample queries use <code>CVC</code> and <code>S(NP,VP)</code>.</p></div><a class="panel-link" href="./compare.html">Compare corpora</a></div>
     <div class="table-scroll"><table>
       <thead><tr><th scope="col">Corpus</th><th scope="col">Tokens</th><th scope="col">Relations</th><th scope="col">CVC forms</th><th scope="col">Syntax matches</th></tr></thead>
       <tbody id="corpus-rows"></tbody>

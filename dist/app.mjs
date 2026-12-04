@@ -1,5 +1,7 @@
 import { buildGraph, searchCV, cvPattern, walkGraph } from './engine.mjs';
 import { createNetwork } from './network.mjs';
+import { cvPresets, syntaxPresets } from './presets.mjs';
+import { facsimileLink, sourceLink } from './source-links.mjs';
 
 const $ = selector => document.querySelector(selector);
 const number = new Intl.NumberFormat('en');
@@ -31,16 +33,10 @@ function status(target, text, error = false) {
   target.classList.toggle('error', error);
 }
 
-function sourceLink(title, url) {
-  const link = element('a', title);
-  link.href = url;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  return link;
-}
-
 const network = createNetwork({
   canvas: $('#network'),
+  orbit: { wires: $('#network-wires'), toggle: $('#network-orbit'), left: $('#network-rotate-left'),
+    right: $('#network-rotate-right'), front: $('#network-front'), frame: $('#network-frame'), help: $('#graph-help') },
   status: $('#graph-load'),
   tooltip: $('#graph-tip'),
   onWord(word) { focusWord(word, false); },
@@ -110,6 +106,7 @@ function updateFormat() {
   $('#cv-help').textContent = eva
     ? 'C consonant, V vowel, ? one letter, * any length. EVA spelling.'
     : 'C consonant, V vowel, ? one letter, * any length.';
+  setCVPresets(eva ? cvPresets.eva : cvPresets.english);
 }
 
 async function build() {
@@ -248,11 +245,8 @@ function selectMatch(item, button, type) {
     ...item.evidence.map(row => {
       const quote = element('blockquote', row.text);
       if (row.locus && row.folio) {
-        const args = { folio: row.folio, locus: row.locus };
-        if (row.position) args.position = row.position;
-        const label = row.position ? `${row.locus} · word ${row.position}` : row.locus;
         const marker = element('cite');
-        marker.append(sourceLink(label, 'http://127.0.0.1:8769/facsimiles?' + new URLSearchParams(args)));
+        marker.append(facsimileLink(row));
         quote.append(marker);
       }
       return quote;
@@ -320,6 +314,34 @@ function updateMode() {
   clearResults();
 }
 
+function mountPresets(panel, input, id, title) {
+  const label = element('label', title);
+  const select = element('select');
+  label.htmlFor = select.id = id;
+  panel.prepend(label, select);
+  let current;
+  select.addEventListener('change', () => {
+    if (!select.value) return;
+    input.value = select.value;
+    if (!$('#search').disabled) find();
+  });
+  input.addEventListener('input', () => {
+    if (input.value !== select.value) select.value = '';
+  });
+  return choices => {
+    if (choices === current) return;
+    current = choices;
+    const selected = select.value;
+    select.replaceChildren(new Option('Choose a preset', ''), ...choices.map(([pattern, example]) =>
+      new Option(`${pattern} · ${example}`, pattern)));
+    if (choices.some(([pattern]) => pattern === selected)) select.value = selected;
+  };
+}
+
+const setCVPresets = mountPresets($('#query-cv'), $('#cv-pattern'), 'cv-preset', 'Letter presets');
+setCVPresets(cvPresets.english);
+mountPresets($('#query-syntax'), $('#syntax-pattern'), 'syntax-preset', 'Tree presets')(syntaxPresets);
+
 function showCorpora(runs) {
   const rows = samples.map(sample => {
     const row = element('tr');
@@ -328,7 +350,9 @@ function showCorpora(runs) {
     load.type = 'button';
     load.setAttribute('aria-label', 'Load ' + sample.title);
     load.addEventListener('click', () => loadSample(sample.id, true));
-    heading.append(load, sample.url ? sourceLink(sample.title, sample.url) : element('strong', sample.title));
+    const analysis = element('a', sample.title);
+    analysis.href = './corpus.html?' + new URLSearchParams({ sample: sample.id });
+    heading.append(load, analysis);
     heading.append(element('small', sample.author + ' · ' + sample.category, 'muted'));
     const result = runs[sample.id];
     row.append(heading, ...['tokens', 'relations', 'cvForms', 'syntaxMatches'].map(key =>
@@ -340,6 +364,7 @@ function showCorpora(runs) {
 
 async function init() {
   try {
+    const params = new URLSearchParams(location.search);
     const { samples: list } = await lookupJSON('./data/samples.json');
     samples = list;
     sampleControl.replaceChildren(new Option('Choose a corpus', ''),
@@ -347,7 +372,20 @@ async function init() {
     showCorpora({});
     const runs = lookupJSON('./data/runs.json').then(showCorpora)
       .catch(error => status($('#corpus-status'), error.message, true));
-    if (!textInput.value.trim() && samples.length) await loadSample(samples[0].id);
+    const requested = samples.find(sample => sample.id === params.get('sample'));
+    if (!textInput.value.trim() && samples.length) {
+      await loadSample((requested || samples[0]).id);
+      const requestedMode = params.get('mode');
+      if (requested && sampleControl.value === requested.id && [...mode.options]
+        .some(option => option.value === requestedMode && !option.disabled)) {
+        mode.value = requestedMode;
+        const pattern = params.get('pattern');
+        if (pattern && requestedMode === 'cv') $('#cv-pattern').value = pattern;
+        if (pattern && requestedMode === 'syntax') $('#syntax-pattern').value = pattern;
+        updateMode();
+        if (!$('#search').disabled) find();
+      }
+    }
     await runs;
   } catch (error) {
     status(buildStatus, error.message, true);

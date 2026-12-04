@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore word frequencies, ordered sequences, and source evidence for each text.">
+<title>Corpus details · Text Hypergraph</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="./favicon.ico">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./corpus.css">
+<script type="module" src="./corpus.mjs"></script>
+</head>
+<body>
+<header class="top">
+  <div class="shell top-inner">
+    <a class="brand" href="./"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
+    <nav aria-label="Main"><a id="workspace-link" href="./#workspace">Workspace</a><a href="./#corpora">Corpus runs</a><a href="./compare.html">Compare</a></nav>
+  </div>
+</header>
+<main class="shell corpus-page">
+  <div class="heading corpus-heading">
+    <div><p class="corpus-category" id="category"></p><h1 id="title">Corpus details</h1><p id="byline"></p></div>
+    <div class="corpus-picker"><label for="corpus-select">Corpus</label><select id="corpus-select" disabled><option value="">Loading samples…</option></select></div>
+  </div>
+  <p id="load-status" class="status" role="status">Loading corpus…</p>
+  <div id="corpus-content" hidden>
+    <dl class="corpus-total" id="totals" aria-label="Corpus totals"></dl>
+    <nav class="corpus-nav" aria-label="On this page">
+      <a href="#sequences">Word windows</a><a href="#vocabulary">Vocabulary</a><a href="#grammar" id="grammar-link">Syntax</a><a href="#edition">Source</a>
+    </nav>
+    <section class="panel corpus-section" id="sequences" aria-labelledby="sequences-heading">
+      <div class="panel-head"><div><h2 id="sequences-heading">Word windows</h2><p id="window-note">Select a length to see its most frequent sequences.</p></div></div>
+      <div class="window-chart" id="window-chart" role="group" aria-label="Windows by word count"></div>
+      <div class="corpus-split">
+        <div class="corpus-results">
+          <div class="corpus-search"><label for="relation-search">Find a sequence</label><input type="search" id="relation-search" spellcheck="false" autocomplete="off" placeholder="Filter by word"></div>
+          <ol class="corpus-bars" id="relation-list" aria-label="Ranked sequences"></ol>
+          <div class="corpus-pager"><p class="status" id="relation-status" role="status"></p><button type="button" id="relation-prev">Previous</button><button type="button" id="relation-next">Next</button></div>
+        </div>
+        <div class="corpus-inspector" id="relation-detail" aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="panel corpus-section" id="vocabulary" aria-labelledby="vocab-heading">
+      <div class="panel-head"><div><h2 id="vocab-heading">Vocabulary</h2><p id="vocab-note">Search by spelling or consonant and vowel pattern.</p></div></div>
+      <div class="corpus-split">
+        <div class="corpus-results">
+          <div class="corpus-search corpus-search-pair">
+            <div><label for="word-search">Word</label><input type="search" id="word-search" placeholder="Find a spelling" autocomplete="off" spellcheck="false"></div>
+            <div><label for="shape-search">Letter pattern</label><input type="search" id="shape-search" placeholder="CVC or CV*" autocomplete="off" spellcheck="false" aria-describedby="shape-help"></div>
+          </div>
+          <p class="status" id="shape-help">C consonant · V vowel · ? one letter · * any length</p>
+          <div id="shape-list" class="shape-list" role="group" aria-label="Common letter patterns"></div>
+          <ol class="corpus-bars" id="word-list" aria-label="Ranked word spellings"></ol>
+          <div class="corpus-pager"><p class="status" id="word-status" role="status"></p><button type="button" id="word-prev">Previous</button><button type="button" id="word-next">Next</button></div>
+        </div>
+        <div class="corpus-inspector" id="word-detail" aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="panel corpus-section" id="grammar" aria-labelledby="grammar-heading">
+      <div class="panel-head"><div><h2 id="grammar-heading">English syntax</h2><p>Explore patterns from the local phrase grammar.</p></div></div>
+      <div class="syntax-chart" id="syntax-chart" role="group" aria-label="Syntax coverage by sentence"></div>
+      <div class="corpus-split">
+        <div class="corpus-results">
+          <form id="syntax-form" class="corpus-search corpus-syntax-search">
+            <label for="pattern-search">Tree pattern</label>
+            <input type="search" id="pattern-search" placeholder="S(NP,VP) or VP" autocomplete="off" spellcheck="false">
+            <button class="primary" type="submit" id="syntax-submit">Analyze syntax</button>
+          </form>
+          <p class="status" id="syntax-status" role="status"></p>
+          <ol class="corpus-bars" id="syntax-list" aria-label="Syntax matches"></ol>
+          <div class="corpus-pager" id="syntax-pager" hidden><button type="button" id="syntax-prev">Previous</button><button type="button" id="syntax-next">Next</button></div>
+        </div>
+        <div class="corpus-inspector" id="syntax-detail" aria-live="polite"><p class="muted">Select a result to open its tree.</p></div>
+      </div>
+    </section>
+    <section class="panel corpus-section corpus-source" id="edition" aria-labelledby="edition-heading">
+      <div><h2 id="edition-heading">Source</h2><p id="source-description"></p><p id="source-method" class="muted"></p></div>
+      <div class="source-links"><a id="upstream-link">Original edition</a><a id="text-link" download>Download analyzed text</a><a id="location-link" download hidden>Download locus index</a></div>
+    </section>
+  </div>
+</main>
+<footer class="shell">Analysis runs in your browser.</footer>
+</body>
+</html>

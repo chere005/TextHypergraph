@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Compare ordered word relations, vocabulary, consonant and vowel forms, and English syntax across Text Hypergraph corpora.">
+<meta name="theme-color" content="#10151d">
+<title>Compare corpora · Text Hypergraph</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./compare.css">
+<script type="module" src="./compare.mjs"></script>
+</head>
+<body>
+<a class="compare-skip" href="#comparison">Skip to comparison</a>
+<header class="top">
+  <div class="shell top-inner">
+    <a class="brand" href="./" aria-label="Text Hypergraph home"><img class="brand-mark" src="./icon.svg" alt="" width="32" height="32">Text Hypergraph</a>
+    <nav aria-label="Main"><a href="./#workspace">Workspace</a><a href="./#corpora">Corpus runs</a><a href="./compare.html" aria-current="page">Compare</a></nav>
+  </div>
+</header>
+<main class="shell comparison" id="comparison">
+  <div class="heading comparison-heading">
+    <h1>Compare corpora</h1>
+    <p>Compare ordered word relations, vocabulary, spelling patterns, and English syntax.</p>
+  </div>
+  <section class="panel compare-explorer" aria-labelledby="explorer-title">
+    <div class="compare-controls" id="compare-controls" hidden>
+      <div><label for="compare-metric">Metric</label><select id="compare-metric"></select></div>
+      <div><label for="compare-scale">Scale</label><select id="compare-scale" aria-describedby="metric-definition"><option value="raw">Raw count</option><option value="normalized">Normalized</option></select></div>
+      <div><label for="compare-sort">Sort</label><select id="compare-sort"><option value="desc">Highest first</option><option value="asc">Lowest first</option><option value="alpha">Corpus name</option></select></div>
+      <div><label for="compare-format">Writing system</label><select id="compare-format"><option value="all">All corpora</option><option value="english">English</option><option value="eva">Voynich EVA</option></select></div>
+      <div><label for="compare-filter">Find a corpus</label><input type="search" id="compare-filter" placeholder="Title or author"></div>
+      <div><label for="compare-baseline">Reference corpus</label><select id="compare-baseline" aria-describedby="compare-reference"><option value="">None</option></select></div>
+    </div>
+    <figure class="compare-figure">
+      <figcaption>
+        <h2 id="explorer-title">Ordered relations</h2>
+        <p class="compare-definition" id="metric-definition"></p>
+        <p class="compare-reference" id="compare-reference" hidden></p>
+      </figcaption>
+      <p class="compare-status" id="compare-status" role="status">Loading the corpus runs…</p>
+      <div class="compare-axis" id="compare-axis" aria-hidden="true" hidden></div>
+      <ol class="compare-bars" id="compare-bars" aria-label="Corpora by selected metric"></ol>
+    </figure>
+    <noscript><p>Enable JavaScript to compare the saved corpus runs.</p></noscript>
+  </section>
+  <section class="panel compare-data" aria-labelledby="counts-title" id="compare-counts" hidden>
+    <div class="compare-section-title"><h2 id="counts-title">Raw counts</h2><p>Distinct relations use ordered windows of two to five words.</p></div>
+    <div class="table-scroll compare-table-scroll" tabindex="0" aria-labelledby="counts-title">
+      <table class="compare-table">
+        <thead><tr><th scope="col">Corpus</th><th scope="col">Tokens</th><th scope="col">Source units</th><th scope="col">Distinct words</th><th scope="col">Ordered relations</th><th scope="col">Windows</th><th scope="col">CVC forms</th><th scope="col"><code>S(NP,VP)</code></th></tr></thead>
+        <tbody id="compare-raw"></tbody>
+      </table>
+    </div>
+    <details class="compare-coverage">
+      <summary>English syntax coverage</summary>
+      <p>Coverage describes the parser’s output. The English parser does not process Voynich EVA.</p>
+      <div class="table-scroll compare-table-scroll" tabindex="0" aria-label="English syntax coverage counts">
+        <table class="compare-table">
+          <thead><tr><th scope="col">Corpus</th><th scope="col">Analyzed sentences</th><th scope="col">Structured</th><th scope="col">Partial</th><th scope="col">Fragments</th><th scope="col">Unknown tokens</th></tr></thead>
+          <tbody id="compare-coverage"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+</main>
+<footer class="shell compare-footer"><a href="./#workspace">Open the text workbench</a></footer>
+</body>
+</html>

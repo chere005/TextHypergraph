@@ -1,16 +1,20 @@
 # Text Hypergraph
 
-A browser-local tool for turning English text into an ordered hypergraph, finding consonant and vowel shapes, walking adjacent-word connections, and inspecting syntax trees.
+A browser-local tool for turning English text and Voynich EVA into ordered hypergraphs, tracing adjacent words, and exploring spelling patterns and English syntax.
 
 ## Analysis
 
 - Graphs preserve order, repeated words, and source offsets. The default counts every two- through five-word window within a sentence. Identical sequences share a relation.
+- Use **Rotate** or Shift-drag to orbit the graph. The arrow keys rotate while Rotate is active. **Front** restores the flat view, and **Frame selection** fits a word or a trace.
 - CV uses written English letters, with A E I O U as vowels and Y as a consonant. Each whitespace-separated pattern describes one word. `?` matches one letter of either class. `*` matches any number.
+- Letter presets follow the selected format. English syntax has tree presets. Both fill the editable pattern and run the search.
 - Walks follow attested adjacent pairs. Evidence shows whether the complete sequence occurs. A recombined walk keeps attested steps and has no full-sequence match.
 - Syntax uses Compromise POS tags and a local phrase grammar. `S(NP,VP)` matches a sentence with those exact ordered children. Bare labels match subtrees by type, and `*` matches any label. Fragment and partial parses remain visible.
 - Exported JSON includes the graph, source text, token offsets, and sentence spans.
 
 ## Corpus runs
+
+Select a corpus title for interactive word and relation rankings, pattern charts, and source evidence. **Compare** compares all samples by raw counts or normalized rates and can use one corpus as a reference.
 
 The [sample manifest](dist/data/samples.json) records editions and coverage. The [run results](dist/data/runs.json) are computed from those exact files. They cover an original short sample, complete public-domain fiction, Longfellow's *Inferno*, the KJV *Ecclesiastes*, excerpts from Darwin and Faraday, and the readable ZL3b Voynich manuscript transcription. Voynich retains exact EVA tokens and locus links. Its CV patterns use EVA spelling. The phrase grammar applies to English.
 
