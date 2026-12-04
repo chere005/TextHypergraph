@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildGraph } from '../dist/engine.mjs';
-import { findSyntax, parseSyntax } from '../dist/syntax.mjs';
+import { catalogSyntax, findSyntax, parseSyntax } from '../dist/syntax.mjs';
 
 function terminals(node) {
   return node.children.length ? node.children.flatMap(terminals) : [node];
@@ -60,4 +60,21 @@ test('does not invent structure for empty input', () => {
   assert.deepEqual(parsed.sentences, []);
   assert.equal(parsed.summary.total, 0);
   assert.deepEqual(findSyntax(parsed, 'S'), []);
+});
+
+test('catalogs each observed production, with all source occurrences and their sentence coverage', () => {
+  const parsed = parseSyntax(buildGraph('The fox chased a rabbit. The blue sky. She said that she saw the dog.'));
+  const catalog = catalogSyntax(parsed);
+  const noun = catalog.find(entry => entry.pattern === 'NP(DET,N)');
+  assert.deepEqual(noun.matches.map(({ sentence, node }) => [sentence, node.text]), [
+    [0, 'The fox'], [0, 'a rabbit'], [2, 'the dog'],
+  ]);
+  assert.equal(catalog.find(entry => entry.pattern === 'FRAG(NP)').counts.fragment, 1);
+  assert.ok(catalog.some(entry => entry.pattern === 'SBAR(SUB,S)'));
+  assert.equal(catalog.some(entry => entry.pattern === 'N'), false);
+  for (const { pattern, matches, counts } of catalog) {
+    assert.deepEqual(matches.map(({ sentence, node }) => ({ sentence, node })), findSyntax(parsed, pattern));
+    assert.equal(Object.values(counts).reduce((total, count) => total + count, 0), matches.length);
+  }
+  assert.deepEqual(catalogSyntax({ sentences: [] }), []);
 });

@@ -13,3 +13,36 @@ export function facsimileLink({ folio, locus, position }) {
   const label = position ? `${locus} · word ${position}` : locus;
   return sourceLink(label, 'http://127.0.0.1:8769/facsimiles?' + new URLSearchParams(args));
 }
+
+const corpusSections = {
+  words: { anchor: 'vocabulary', label: 'distinct words' },
+  relations: { query: { view: 'relations' }, anchor: 'sequences', label: 'ordered relations' },
+  windows: { query: { view: 'windows' }, anchor: 'sequences', label: 'observed windows' },
+  cvForms: { query: { view: 'cvc' }, anchor: 'vocabulary', label: 'CVC forms' },
+  syntaxMatches: { query: { view: 'syntax', pattern: 'S(NP,VP)' }, anchor: 'grammar', label: 'S(NP,VP) matches' },
+  syntaxTotal: { query: { view: 'syntax', tab: 'sentences' }, anchor: 'grammar', label: 'analyzed sentences' },
+  syntaxStructured: { query: { view: 'syntax', tab: 'sentences', quality: 'structured' }, anchor: 'grammar', label: 'structured sentences' },
+  syntaxPartial: { query: { view: 'syntax', tab: 'sentences', quality: 'partial' }, anchor: 'grammar', label: 'partially structured sentences' },
+  syntaxFragment: { query: { view: 'syntax', tab: 'sentences', quality: 'fragment' }, anchor: 'grammar', label: 'sentence fragments' },
+};
+
+export function corpusLink(sample, metric, count) {
+  const section = corpusSections[metric];
+  const query = new URLSearchParams({ sample: sample.id, ...section?.query });
+  const link = document.createElement('a');
+  link.textContent = count ?? sample.title;
+  link.href = './corpus.html?' + query + (section ? '#' + section.anchor : '');
+  if (count !== undefined) link.setAttribute('aria-label', `${count} ${section.label} in ${sample.title}`);
+  return link;
+}
+
+export function corpusCountCell(sample, metric, count) {
+  const cell = document.createElement('td');
+  if (count == null) {
+    cell.textContent = '—';
+    cell.dataset.missing = '';
+    cell.setAttribute('aria-label', 'Unavailable');
+  } else if (corpusSections[metric]) cell.append(corpusLink(sample, metric, count));
+  else cell.textContent = count;
+  return cell;
+}

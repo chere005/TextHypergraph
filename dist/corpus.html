@@ -28,22 +28,27 @@
   <div id="corpus-content" hidden>
     <dl class="corpus-total" id="totals" aria-label="Corpus totals"></dl>
     <nav class="corpus-nav" aria-label="On this page">
-      <a href="#sequences">Word windows</a><a href="#vocabulary">Vocabulary</a><a href="#grammar" id="grammar-link">Syntax</a><a href="#edition">Source</a>
+      <a href="#sequences">Windows and relations</a><a href="#vocabulary">Vocabulary</a><a href="#grammar" id="grammar-link">Syntax</a><a href="#edition">Source</a>
     </nav>
     <section class="panel corpus-section" id="sequences" aria-labelledby="sequences-heading">
-      <div class="panel-head"><div><h2 id="sequences-heading">Word windows</h2><p id="window-note">Select a length to see its most frequent sequences.</p></div></div>
+      <div class="panel-head"><div><h2 id="sequences-heading">Windows and relations</h2><p id="window-note">Relations group identical ordered windows.</p></div><button id="sequence-download" type="button">Download results</button></div>
+      <div class="corpus-view-controls" role="group" aria-label="Sequence view">
+        <button id="view-relations" type="button" aria-pressed="true">Ordered relations</button>
+        <button id="view-windows" type="button" aria-pressed="false">Observed windows</button>
+      </div>
       <div class="window-chart" id="window-chart" role="group" aria-label="Windows by word count"></div>
       <div class="corpus-split">
         <div class="corpus-results">
           <div class="corpus-search"><label for="relation-search">Find a sequence</label><input type="search" id="relation-search" spellcheck="false" autocomplete="off" placeholder="Filter by word"></div>
+          <label class="corpus-check"><input id="relation-exact" type="checkbox"> Exact sequence</label>
           <ol class="corpus-bars" id="relation-list" aria-label="Ranked sequences"></ol>
-          <div class="corpus-pager"><p class="status" id="relation-status" role="status"></p><button type="button" id="relation-prev">Previous</button><button type="button" id="relation-next">Next</button></div>
+          <div class="corpus-pager"><p class="status" id="relation-status" role="status"></p><button type="button" id="relation-prev">Previous</button><label for="relation-page">Page <input id="relation-page" type="number" min="1" value="1" aria-label="Sequence results page"></label><button type="button" id="relation-next">Next</button></div>
         </div>
         <div class="corpus-inspector" id="relation-detail" aria-live="polite"></div>
       </div>
     </section>
     <section class="panel corpus-section" id="vocabulary" aria-labelledby="vocab-heading">
-      <div class="panel-head"><div><h2 id="vocab-heading">Vocabulary</h2><p id="vocab-note">Search by spelling or consonant and vowel pattern.</p></div></div>
+      <div class="panel-head"><div><h2 id="vocab-heading">Vocabulary</h2><p id="vocab-note">Search by spelling or consonant and vowel pattern.</p></div><button id="word-download" type="button">Download results</button></div>
       <div class="corpus-split">
         <div class="corpus-results">
           <div class="corpus-search corpus-search-pair">
@@ -51,28 +56,41 @@
             <div><label for="shape-search">Letter pattern</label><input type="search" id="shape-search" placeholder="CVC or CV*" autocomplete="off" spellcheck="false" aria-describedby="shape-help"></div>
           </div>
           <p class="status" id="shape-help">C consonant · V vowel · ? one letter · * any length</p>
-          <div id="shape-list" class="shape-list" role="group" aria-label="Common letter patterns"></div>
+          <div id="shape-list" class="shape-list" role="group" aria-label="Letter pattern shortcuts"></div>
           <ol class="corpus-bars" id="word-list" aria-label="Ranked word spellings"></ol>
-          <div class="corpus-pager"><p class="status" id="word-status" role="status"></p><button type="button" id="word-prev">Previous</button><button type="button" id="word-next">Next</button></div>
+          <div class="corpus-pager"><p class="status" id="word-status" role="status"></p><button type="button" id="word-prev">Previous</button><label for="word-page">Page <input id="word-page" type="number" min="1" value="1" aria-label="Vocabulary results page"></label><button type="button" id="word-next">Next</button></div>
         </div>
         <div class="corpus-inspector" id="word-detail" aria-live="polite"></div>
       </div>
     </section>
     <section class="panel corpus-section" id="grammar" aria-labelledby="grammar-heading">
-      <div class="panel-head"><div><h2 id="grammar-heading">English syntax</h2><p>Explore patterns from the local phrase grammar.</p></div></div>
-      <div class="syntax-chart" id="syntax-chart" role="group" aria-label="Syntax coverage by sentence"></div>
-      <div class="corpus-split">
-        <div class="corpus-results">
-          <form id="syntax-form" class="corpus-search corpus-syntax-search">
-            <label for="pattern-search">Tree pattern</label>
-            <input type="search" id="pattern-search" placeholder="S(NP,VP) or VP" autocomplete="off" spellcheck="false">
-            <button class="primary" type="submit" id="syntax-submit">Analyze syntax</button>
-          </form>
-          <p class="status" id="syntax-status" role="status"></p>
-          <ol class="corpus-bars" id="syntax-list" aria-label="Syntax matches"></ol>
-          <div class="corpus-pager" id="syntax-pager" hidden><button type="button" id="syntax-prev">Previous</button><button type="button" id="syntax-next">Next</button></div>
+      <div class="panel-head"><div><h2 id="grammar-heading">English syntax</h2><p id="grammar-note">Patterns show a phrase and its immediate branches in order.</p></div></div>
+      <div id="syntax-controls">
+        <div class="syntax-chart" id="syntax-chart" role="group" aria-label="Filter by sentence parse coverage"></div>
+        <div class="syntax-switch" role="group" aria-label="Syntax view">
+          <button type="button" data-view="observed" aria-pressed="true">Observed patterns</button>
+          <button type="button" data-view="sentences" aria-pressed="false">Sentence trees</button>
+          <button type="button" data-view="search" aria-pressed="false">Custom search</button>
         </div>
-        <div class="corpus-inspector" id="syntax-detail" aria-live="polite"><p class="muted">Select a result to open its tree.</p></div>
+        <div class="corpus-split syntax-layout" id="syntax-layout" data-view="observed">
+          <div class="corpus-results" id="syntax-catalog">
+            <div class="corpus-search"><label for="syntax-catalog-search">Filter observed patterns</label><input type="search" id="syntax-catalog-search" placeholder="S(NP,VP) or VP" spellcheck="false" autocomplete="off"></div>
+            <ol class="corpus-bars" id="syntax-catalog-list" aria-label="Observed syntax patterns"></ol>
+            <div class="corpus-pager" id="syntax-catalog-pager" hidden><p class="status" id="syntax-catalog-status" role="status"></p><button type="button" id="syntax-catalog-prev">Previous</button><label for="syntax-catalog-page">Page <input id="syntax-catalog-page" type="number" min="1" value="1" aria-label="Syntax pattern results page"></label><button type="button" id="syntax-catalog-next">Next</button></div>
+          </div>
+          <div class="corpus-results" id="syntax-matches">
+            <div id="syntax-occurrences"><h3>Occurrences</h3><code id="syntax-active-pattern"></code></div>
+            <form id="syntax-form" class="corpus-search corpus-syntax-search">
+              <label for="pattern-search">Tree pattern</label>
+              <input type="search" id="pattern-search" placeholder="S(NP,VP) or VP" autocomplete="off" spellcheck="false" required>
+              <button class="primary" type="submit" id="syntax-submit">Find matches</button>
+            </form>
+            <p class="status" id="syntax-status" role="status"></p>
+            <ol class="corpus-bars" id="syntax-list" aria-label="Syntax matches"></ol>
+            <div class="corpus-pager" id="syntax-pager" hidden><button type="button" id="syntax-prev">Previous</button><label for="syntax-page">Page <input id="syntax-page" type="number" min="1" value="1" aria-label="Syntax occurrence results page"></label><button type="button" id="syntax-next">Next</button></div>
+          </div>
+          <div class="corpus-inspector" id="syntax-detail" aria-live="polite"><p class="muted">Select an occurrence to open its tree.</p></div>
+        </div>
       </div>
     </section>
     <section class="panel corpus-section corpus-source" id="edition" aria-labelledby="edition-heading">

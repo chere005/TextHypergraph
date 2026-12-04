@@ -220,6 +220,22 @@ export function parseSyntax(graph) {
   return { sentences, summary };
 }
 
+// A production records a phrase and the labels of its immediate children, in order.
+export function catalogSyntax(parsed) {
+  const catalog = new Map();
+  for (const { sentence, tree, quality } of parsed.sentences) {
+    for (const node of walk(tree)) {
+      if (!node.children.length) continue;
+      const pattern = `${node.label}(${node.children.map(child => child.label).join(',')})`;
+      if (!catalog.has(pattern)) catalog.set(pattern, { pattern, matches: [], counts: { structured: 0, partial: 0, fragment: 0 } });
+      const entry = catalog.get(pattern);
+      entry.matches.push({ sentence, node, quality });
+      entry.counts[quality]++;
+    }
+  }
+  return [...catalog.values()].sort((a, b) => b.matches.length - a.matches.length || a.pattern.localeCompare(b.pattern, 'en'));
+}
+
 function patternTree(pattern) {
   const pieces = pattern.match(/[a-z]+|[*,()]|\S/gi) || [];
   let index = 0;

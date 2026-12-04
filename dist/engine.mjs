@@ -2,7 +2,7 @@ const tokenPattern = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’‐‑-][\p{L}\p{N}]
 const titles = new Set(['dr', 'hon', 'jr', 'mr', 'mrs', 'ms', 'prof', 'rev', 'sr', 'st']);
 const searchIndexes = new WeakMap();
 
-function normalizeWord(word) {
+export function normalizeWord(word) {
   return word.normalize('NFC').toLowerCase().replaceAll('’', "'").replace(/[‐‑]/g, '-');
 }
 

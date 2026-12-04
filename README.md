@@ -14,7 +14,9 @@ A browser-local tool for turning English text and Voynich EVA into ordered hyper
 
 ## Corpus runs
 
-Select a corpus title for interactive word and relation rankings, pattern charts, and source evidence. **Compare** compares all samples by raw counts or normalized rates and can use one corpus as a reference.
+Select a count to browse its full results. **Observed windows** are individual source occurrences in text order. **Ordered relations** group identical sequences and open every occurrence. The **CVC** shortcut filters the complete vocabulary by letter shape. Each list can be searched or downloaded as JSON.
+
+The English **Observed patterns** catalog reports the node and its immediate children in order. Open a pattern to browse its occurrences, or use **Custom search** for nested patterns. **Compare** shows raw counts and normalized rates and can use one corpus as a reference.
 
 The [sample manifest](dist/data/samples.json) records editions and coverage. The [run results](dist/data/runs.json) are computed from those exact files. They cover an original short sample, complete public-domain fiction, Longfellow's *Inferno*, the KJV *Ecclesiastes*, excerpts from Darwin and Faraday, and the readable ZL3b Voynich manuscript transcription. Voynich retains exact EVA tokens and locus links. Its CV patterns use EVA spelling. The phrase grammar applies to English.
 

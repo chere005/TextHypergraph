@@ -1,3 +1,5 @@
+import { corpusCountCell, corpusLink } from './source-links.mjs';
+
 const $ = selector => document.querySelector(selector);
 const integer = new Intl.NumberFormat('en-US');
 const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
@@ -68,12 +70,6 @@ function element(tag, text, className) {
   return node;
 }
 
-function corpusLink(sample) {
-  const link = element('a', sample.title);
-  link.href = './corpus.html?' + new URLSearchParams({ sample: sample.id });
-  return link;
-}
-
 function readMetric(sample, key) {
   const value = coverageKeys[key] ? sample.run?.syntaxCoverage?.[coverageKeys[key]] : sample.run?.[key];
   return Number.isFinite(value) ? value : null;
@@ -102,7 +98,7 @@ function compareBar({ sample, value }, key, rate, maximum, reference) {
   const row = element('li', undefined, 'compare-row');
   row.dataset.format = sample.format;
   const name = element('div', undefined, 'compare-corpus');
-  name.append(corpusLink(sample), element('span', sample.format === 'eva' ? 'Voynich EVA' : sample.category));
+  name.append(corpusLink(sample, key), element('span', sample.format === 'eva' ? 'Voynich EVA' : sample.category));
   const track = element('div', undefined, 'compare-track');
   track.setAttribute('aria-hidden', 'true');
   const bar = element('span', undefined, 'compare-bar');
@@ -128,12 +124,7 @@ function tableRow(sample, columns) {
   row.append(name);
   for (const key of columns) {
     const value = readMetric(sample, key);
-    const cell = element('td', value === null ? '—' : integer.format(value));
-    if (value === null) {
-      cell.dataset.missing = '';
-      cell.setAttribute('aria-label', 'Unavailable');
-    }
-    row.append(cell);
+    row.append(corpusCountCell(sample, key, value === null ? null : integer.format(value)));
   }
   return row;
 }

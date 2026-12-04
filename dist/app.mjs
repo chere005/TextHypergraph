@@ -1,7 +1,7 @@
 import { buildGraph, searchCV, cvPattern, walkGraph } from './engine.mjs';
 import { createNetwork } from './network.mjs';
 import { cvPresets, syntaxPresets } from './presets.mjs';
-import { facsimileLink, sourceLink } from './source-links.mjs';
+import { corpusCountCell, corpusLink, facsimileLink, sourceLink } from './source-links.mjs';
 
 const $ = selector => document.querySelector(selector);
 const number = new Intl.NumberFormat('en');
@@ -350,13 +350,11 @@ function showCorpora(runs) {
     load.type = 'button';
     load.setAttribute('aria-label', 'Load ' + sample.title);
     load.addEventListener('click', () => loadSample(sample.id, true));
-    const analysis = element('a', sample.title);
-    analysis.href = './corpus.html?' + new URLSearchParams({ sample: sample.id });
-    heading.append(load, analysis);
+    heading.append(load, corpusLink(sample));
     heading.append(element('small', sample.author + ' · ' + sample.category, 'muted'));
     const result = runs[sample.id];
-    row.append(heading, ...['tokens', 'relations', 'cvForms', 'syntaxMatches'].map(key =>
-      element('td', result?.[key] == null ? '—' : number.format(result[key]))));
+    row.append(heading, ...['tokens', 'relations', 'windows', 'cvForms', 'syntaxMatches'].map(key =>
+      corpusCountCell(sample, key, result?.[key] == null ? null : number.format(result[key]))));
     return row;
   });
   $('#corpus-rows').replaceChildren(...rows);
