@@ -49,6 +49,7 @@
           <div id="full-collection-tip" class="graph-tip" hidden></div>
         </div>
         <div class="canvas-tools" role="group" aria-label="Complete hypergraph controls">
+          <button id="full-collection-clear" class="clear-selection" type="button" aria-controls="full-collection-labels collection-detail" disabled>Clear selection</button>
           <button id="full-collection-spin" type="button" disabled>Auto rotate</button>
           <button id="full-collection-spatial" type="button">3D view</button><button id="full-collection-front" type="button">Front</button>
           <button id="full-collection-in" type="button" aria-label="Zoom in">+</button><button id="full-collection-out" type="button" aria-label="Zoom out">−</button>
@@ -63,6 +64,7 @@
           <p id="collection-graph-status" class="graph-load" role="status"></p><div id="collection-graph-tip" class="graph-tip" hidden></div>
         </div>
         <div class="canvas-tools" role="group" aria-label="Hypergraph view">
+          <button id="collection-clear" class="clear-selection" type="button" aria-controls="network collection-detail" disabled>Clear selection</button>
           <button id="collection-spin" type="button" disabled>Auto rotate</button>
           <button id="collection-spatial" type="button" disabled>3D view</button><button id="collection-front" type="button" disabled>Front</button>
           <button id="collection-in" type="button" aria-label="Zoom in">+</button><button id="collection-out" type="button" aria-label="Zoom out">−</button>
@@ -76,6 +78,7 @@
           <div id="document-tip" class="graph-tip" hidden></div>
         </div>
         <div class="canvas-tools" role="group" aria-label="Document plane view">
+          <button id="planes-clear" class="clear-selection" type="button" aria-controls="document-planes collection-detail" disabled>Clear selection</button>
           <button id="planes-spin" type="button">Auto rotate</button>
           <button id="planes-spatial" type="button">3D view</button><button id="planes-front" type="button">Front</button>
           <button id="planes-in" type="button" aria-label="Zoom in">+</button><button id="planes-out" type="button" aria-label="Zoom out">−</button><button id="planes-fit" type="button">Fit</button>
@@ -103,7 +106,7 @@
       </details>
     </section>
     <section class="panel collection-results" aria-labelledby="collection-results-heading">
-      <div class="panel-head"><div><h2 id="collection-results-heading">Connections</h2><p id="collection-results-status" class="status" role="status"></p></div><button id="collection-clear" type="button" disabled>Clear selection</button></div>
+      <div class="panel-head"><div><h2 id="collection-results-heading">Connections</h2><p id="collection-results-status" class="status" role="status"></p></div></div>
       <form id="collection-search" class="collection-search">
         <label for="collection-query">Word or phrase</label>
         <input id="collection-query" type="search" autocomplete="off" spellcheck="false" placeholder="in the beginning">

@@ -8,6 +8,7 @@ const $ = id => document.getElementById(id);
 const format = new Intl.NumberFormat();
 const params = new URLSearchParams(location.search);
 const visibleLimit = 42;
+const clearButtons = ['full-collection-clear', 'collection-clear', 'planes-clear'].map($);
 let view = params.get('view') === 'planes' ? 'planes'
   : ['detail', 'whole'].includes(params.get('view')) || params.has('relation') ? 'detail' : 'full';
 let isBible = true;
@@ -208,7 +209,7 @@ function showEvidence() {
   const detail = $('collection-detail');
   detail.replaceChildren();
   detail.scrollTop = 0;
-  $('collection-clear').disabled = !selected && !traceActive && selectedDocument === '';
+  for (const button of clearButtons) button.disabled = !selected && !traceActive && selectedDocument === '';
   $('full-collection-frame').disabled = !selected && !traceActive && (view !== 'planes' || selectedDocument === '');
   $('planes-frame').disabled = selectedDocument === '';
   updateScope();
@@ -525,7 +526,7 @@ async function loadFiles(files) {
 }
 
 $('collection-full-mode').addEventListener('click', () => setView('full'));
-$('collection-clear').addEventListener('click', clearSelection);
+for (const button of clearButtons) button.addEventListener('click', clearSelection);
 $('collection-whole-mode').addEventListener('click', () => setView('detail'));
 $('collection-planes-mode').addEventListener('click', () => setView('planes'));
 $('collection-bridge').addEventListener('change', () => { showPlanes(); showEvidence(); });
@@ -565,5 +566,4 @@ $('planes-right').addEventListener('click', () => planes.rotate(.24, 0));
 $('planes-top').addEventListener('click', planes.top);
 $('planes-side').addEventListener('click', planes.side);
 $('planes-frame').addEventListener('click', planes.frameSelection);
-$('document-planes').addEventListener('keydown', event => { if (event.key === 'Escape') clearSelection(); });
 loadBible(params.get('q'), Number(params.get('relation')));

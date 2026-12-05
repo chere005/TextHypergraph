@@ -391,7 +391,7 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
     zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15, ...coordinates(event));
   }, { passive:false });
   overlay.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { onClear(); return; }
+    if (event.key === 'Escape') { event.preventDefault(); onClear(); return; }
     if (!data) return;
     const arrows = { ArrowLeft:[-.16,0], ArrowRight:[.16,0], ArrowUp:[0,-.16], ArrowDown:[0,.16] };
     const direction = arrows[event.key];

@@ -50,7 +50,7 @@ const network = createPatternNetwork({
   canvas:$('network'), status:$('pattern-graph-status'), tooltip:$('pattern-tip'),
   orbit:{ wires:$('network-wires'), toggle:$('pattern-orbit'), spin:$('pattern-spin'), left:$('pattern-left'), right:$('pattern-right'),
     front:$('pattern-front'), spatial:$('pattern-spatial'), top:$('pattern-top'), side:$('pattern-side'),
-    frame:$('pattern-frame'), help:$('pattern-help'), clear:clearSelection },
+    frame:$('pattern-frame'), help:$('pattern-help'), clearButton:$('pattern-clear'), clear:clearSelection },
   onPattern(pattern) { choose(filtered.find(edge => edge.pattern === pattern), true); },
   onMember(label) { member = member === label ? '' : label; applyFilter(); },
 });
@@ -128,7 +128,6 @@ function exampleCitation(example, evidence, edge) {
 }
 
 function showDetails(edge) {
-  $('pattern-clear').disabled = !edge;
   const detail = $('pattern-detail');
   detail.replaceChildren();
   detail.scrollTop = 0;
@@ -189,8 +188,6 @@ function clearSelection() {
   showGraph();
   syncURL();
 }
-
-$('pattern-clear').addEventListener('click', clearSelection);
 
 function applyFilter(preferred = selected?.pattern) {
   if (!dataset) return;

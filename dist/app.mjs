@@ -42,7 +42,8 @@ const network = createNetwork({
   canvas: $('#network'),
   orbit: { wires: $('#network-wires'), toggle: $('#network-orbit'), spin: $('#network-spin'), left: $('#network-rotate-left'),
     right: $('#network-rotate-right'), front: $('#network-front'), spatial: $('#network-spatial'),
-    top: $('#network-top'), side: $('#network-side'), frame: $('#network-frame'), help: $('#graph-help'), clear: clearWord },
+    top: $('#network-top'), side: $('#network-side'), frame: $('#network-frame'), help: $('#graph-help'),
+    clearButton: $('#clear-word'), clear: clearGraphSelection },
   status: $('#graph-load'),
   tooltip: $('#graph-tip'),
   onWord(word) { focusWord(word, false); },
@@ -98,7 +99,6 @@ function focusWord(text, center = true) {
   });
   network.select(word, center);
   $('#find-word').value = word;
-  $('#clear-word').hidden = false;
   $('#neighbors').replaceChildren(...links);
   if (mode.value === 'syntax') $('#subtree').value = word;
   else startWord.value = word;
@@ -108,12 +108,18 @@ function focusWord(text, center = true) {
   status($('#word-status'), parts.join(' · '));
 }
 
-function clearWord() {
-  network.select('');
-  $('#find-word').value = '';
-  $('#clear-word').hidden = true;
+function clearWord(message = '') {
   $('#neighbors').replaceChildren();
-  status($('#word-status'), '');
+  status($('#word-status'), message);
+}
+
+function clearGraphSelection() {
+  const match = matches.querySelector('button[aria-pressed="true"]');
+  if (match) {
+    match.setAttribute('aria-pressed', 'false');
+    evidence.replaceChildren();
+  }
+  if (match || $('#neighbors').hasChildNodes()) clearWord('Selection cleared.');
 }
 
 function clearResults() {
@@ -156,6 +162,7 @@ async function build() {
       tokenizer: formatControl.value, segments: sourceSegments,
     });
     network.load(graph);
+    $('#find-word').value = '';
     clearWord();
     $('#graph-totals').textContent = `${number.format(graph.tokens.length)} words · ${number.format(graph.words.length)} unique · ${number.format(graph.edges.length)} relations · ${number.format(graph.windowCount)} windows`;
     $('#download').disabled = !graph.words.length;
@@ -429,7 +436,6 @@ async function init() {
 }
 
 $('#word-form').addEventListener('submit', event => { event.preventDefault(); focusWord($('#find-word').value); });
-$('#clear-word').addEventListener('click', clearWord);
 patternLink.addEventListener('click', event => {
   updatePatternLink();
   if (sampleControl.value || !textInput.value.trim()) return;

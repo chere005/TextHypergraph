@@ -61,6 +61,7 @@
           <div id="graph-tip" class="graph-tip" hidden></div>
         </div>
         <div class="canvas-tools" role="group" aria-label="Graph view">
+          <button id="clear-word" class="clear-selection" type="button" aria-controls="network neighbors evidence" disabled>Clear selection</button>
           <button type="button" id="network-spin" disabled>Auto rotate</button>
           <label for="network-layout">Layout</label>
           <select id="network-layout"><option value="force">Clusters</option><option value="rings">Rings</option><option value="layers">Layers</option><option value="grid">Grid</option></select>
@@ -85,7 +86,6 @@
         <form class="find-word" id="word-form">
           <label for="find-word">Word</label><input type="search" id="find-word" placeholder="Find in graph" autocomplete="off" spellcheck="false">
           <button class="secondary" type="submit">Find</button>
-          <button class="secondary" id="clear-word" type="button" hidden>Clear</button>
         </form>
         <p id="word-status" class="status" role="status"></p>
         <div class="neighbors" id="neighbors" aria-label="Connected words"></div>

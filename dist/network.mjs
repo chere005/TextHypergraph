@@ -463,6 +463,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     }
     if (orbit.spatial) orbit.spatial.disabled = !spatial;
     orbit.frame.disabled = !positions || (!trace.length && selected === null);
+    if (orbit.clearButton) orbit.clearButton.disabled = !trace.length && selected === null;
     updateSpin();
   }
 
@@ -769,6 +770,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   orbit.top?.addEventListener('click', () => { pauseSpin(); rotate(0, -Math.PI / 2); fit(); });
   orbit.side?.addEventListener('click', () => { pauseSpin(); rotate(Math.PI / 2, 0); fit(); });
   orbit.spatial?.addEventListener('click', spatialView);
+  orbit.clearButton?.addEventListener('click', clearSelection);
   orbit.frame.addEventListener('click', () => fit(trace.length ? trace : [selected]));
   orbit.spin?.addEventListener('click', () => {
     spinEnabled = !spinEnabled;

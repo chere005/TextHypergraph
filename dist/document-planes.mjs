@@ -468,7 +468,8 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, onClear, spi
         panY += movement[1] * 160;
       } else pose = { yaw:(pose.yaw + movement[0]) % (2 * Math.PI), pitch:clamp(pose.pitch + movement[1], -Math.PI / 2, Math.PI / 2) };
       redraw();
-    } else if (event.key === '+' || event.key === '=') changeZoom(1.2);
+    } else if (event.key === 'Escape' && onClear) onClear();
+    else if (event.key === '+' || event.key === '=') changeZoom(1.2);
     else if (event.key === '-') changeZoom(1 / 1.2);
     else if (event.key === '0' || event.key === 'Home') fitBounds(true);
     else if (event.key === 'PageDown') selectFromCanvas(Math.min(docs.length - 1, selected + 1));
