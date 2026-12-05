@@ -302,10 +302,10 @@ export function createFullCollectionGL(canvas) {
     const vertexCount = geometry.positions.length / 3;
     const wordCount = geometry.nodes.length;
     if (options.hubs !== false) {
-      pass(gl, uniforms, 1, colors.hubs, 0.30 / Math.sqrt(complexity), Math.max(1.4, dpr * Math.min(2.5, 1 + zoom * 0.23)));
+      pass(gl, uniforms, 1, colors.hubs, 0.12 / complexity, Math.max(1.4, dpr * Math.min(2.5, 1 + zoom * 0.23)));
       gl.drawArrays(gl.POINTS, wordCount, vertexCount - wordCount);
     }
-    pass(gl, uniforms, 1, colors.words, 0.76, Math.max(2.4, dpr * Math.min(5.2, 2.8 + zoom * 0.22)));
+    pass(gl, uniforms, 1, colors.words, 0.66 / Math.sqrt(complexity), Math.max(1.5, dpr * Math.min(4.5, 1.3 + zoom * 0.48)));
     gl.drawArrays(gl.POINTS, 0, wordCount);
 
     const highlighted = options.highlighted;

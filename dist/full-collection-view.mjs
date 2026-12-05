@@ -145,14 +145,14 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
     if (next.action !== 'geometry') return;
     const first = !data;
     const previousRadius = radius;
-    let extent = 1;
+    let extent = 0;
     for (let index = 0; index < next.positions.length; index += 3) {
       const x = next.positions[index];
       const y = next.positions[index + 1];
       const z = next.positions[index + 2];
       extent = Math.max(extent, x*x + y*y + z*z);
     }
-    radius = Math.sqrt(extent);
+    radius = Math.sqrt(extent) || 1;
     try {
       if (!renderer.setGeometry(next)) throw new Error('The graphics device could not load the whole graph. Relation detail is available.');
     } catch (error) {
