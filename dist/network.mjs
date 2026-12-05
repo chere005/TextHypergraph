@@ -24,6 +24,9 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   let hoverPoint;
   let layout = 'force';
   let settings = defaultSettings;
+  let lineVisibility = .9;
+  let pointScale = 1;
+  let rotationSpeed = 1;
   let selfLinks = [];
   let trace = [];
   let slabs = [];
@@ -208,14 +211,14 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     if (spinning) {
       spinTime = time;
       if (elapsed > 0) {
-        pendingOrientation = { yaw: (orientation.yaw + spinSpeed * Math.min(elapsed, 100) / 1000) % (Math.PI * 2),
+        pendingOrientation = { yaw: (orientation.yaw + rotationSpeed * spinSpeed * Math.min(elapsed, 100) / 1000) % (Math.PI * 2),
           pitch: orientation.pitch };
         applyOrientation(false);
         if (hoverPoint && !tooltip.hidden) showTooltip(...hoverPoint);
       }
     }
     drawSlabs();
-    ctx.globalAlpha = trace.length ? 0.48 : 1;
+    ctx.globalAlpha = (trace.length ? 0.48 : 1) * lineVisibility;
     if (positions === flat) {
       orbit.wires.hidden = true;
       ctx.drawImage(overview, camera.x - extent * camera.scale, camera.y - extent * camera.scale,
@@ -242,7 +245,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
       if (x < -6 || x > width + 6 || y < -6 || y > height + 6) continue;
       const highlighted = memberSet.has(index);
       const depth = viewDepth(index);
-      const size = markerScale(depth);
+      const size = markerScale(depth) * pointScale;
       if (model.nodeKinds?.[index] === 1) {
         const radius = (highlighted ? 7 : 5.5) * size;
         const path = highlighted ? activeHubs : hubs;
@@ -312,7 +315,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   }
 
   function canSpin() {
-    return spinEnabled && rotationAvailable() && !drag && onScreen && !document.hidden;
+    return spinEnabled && rotationSpeed > 0 && rotationAvailable() && !drag && onScreen && !document.hidden;
   }
 
   function scheduleSpin() {
@@ -334,7 +337,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   function updateSpin() {
     if (orbit.spin) {
       const available = Boolean(rotationAvailable());
-      const enabled = available && spinEnabled;
+      const enabled = available && spinEnabled && rotationSpeed > 0;
       orbit.spin.disabled = !available;
       orbit.spin.textContent = enabled ? 'Pause rotation' : 'Auto rotate';
       orbit.spin.setAttribute('aria-pressed', String(enabled));
@@ -380,7 +383,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   function rotate(yaw, pitch) {
     if (!spatial) return;
     automaticPose = false;
-    pendingOrientation = { yaw: yaw % (Math.PI * 2), pitch: Math.max(-1.4, Math.min(1.4, pitch)) };
+    pendingOrientation = { yaw: yaw % (Math.PI * 2), pitch: Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch)) };
     redraw();
   }
 
@@ -425,13 +428,16 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     orbitEnabled = enabled;
     canvas.dataset.orbit = String(enabled);
     orbit.toggle.setAttribute('aria-pressed', String(enabled));
+    orbit.toggle.textContent = enabled ? 'Drag to orbit' : 'Drag to pan';
     orbit.help.textContent = enabled
-      ? 'Drag or use the arrow keys to rotate. Select Rotate again to pan.'
-      : 'Drag to pan. Use Rotate to orbit, or hold Shift and drag.';
+      ? 'Drag or use the arrow keys to rotate. Hold Shift to pan. Esc clears selection.'
+      : 'Drag or use the arrow keys to pan. Hold Shift to rotate. Esc clears selection.';
   }
 
   function updateControls() {
-    for (const button of [orbit.toggle, orbit.left, orbit.right, orbit.front]) button.disabled = !spatial;
+    for (const button of [orbit.toggle, orbit.left, orbit.right, orbit.front, orbit.top, orbit.side]) {
+      if (button) button.disabled = !spatial;
+    }
     if (orbit.spatial) orbit.spatial.disabled = !spatial;
     orbit.frame.disabled = !positions || (!trace.length && selected === null);
     updateSpin();
@@ -574,6 +580,20 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     fit();
   }
 
+  function setViewSettings({ line, speed, points }) {
+    lineVisibility = line;
+    rotationSpeed = speed * 2;
+    pointScale = points;
+    updateSpin();
+    redraw();
+  }
+
+  function clearSelection() {
+    select('');
+    highlight([]);
+    orbit.clear?.();
+  }
+
   function select(word, center = false) {
     selected = lookup.get(word) ?? null;
     if (center && selected !== null && positions) {
@@ -632,7 +652,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     applyOrientation();
     drag = {
       id: event.pointerId, x, y, panX: camera.x, panY: camera.y,
-      rotates: orbitEnabled || event.shiftKey, yaw: orientation.yaw, pitch: orientation.pitch, moved: false,
+      rotates: orbitEnabled !== event.shiftKey, yaw: orientation.yaw, pitch: orientation.pitch, moved: false,
     };
     canvas.setPointerCapture(event.pointerId);
     canvas.dataset.dragging = 'true';
@@ -675,7 +695,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
         pauseSpin();
         select(word);
         onWord(word);
-      }
+      } else clearSelection();
     }
     scheduleSpin();
   });
@@ -692,12 +712,13 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   }, { passive: false });
   canvas.addEventListener('keydown', event => {
     const steps = { ArrowLeft: [35, 0], ArrowRight: [-35, 0], ArrowUp: [0, 35], ArrowDown: [0, -35] };
-    if (event.key === '0') fit();
+    if (event.key === 'Escape') clearSelection();
+    else if (event.key === '0' || event.key === 'Home') fit();
     else if (event.key === '+' || event.key === '=') zoom(1.4);
     else if (event.key === '-') zoom(1 / 1.4);
     else if (steps[event.key]) {
       const [x, y] = steps[event.key];
-      if (orbitEnabled || event.shiftKey) rotateBy(-x * 0.008, -y * 0.008);
+      if (orbitEnabled !== event.shiftKey) rotateBy(-x * 0.008, -y * 0.008);
       else {
         pauseSpin();
         camera.x += x;
@@ -712,6 +733,8 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   orbit.left.addEventListener('click', () => rotateBy(-step, 0));
   orbit.right.addEventListener('click', () => rotateBy(step, 0));
   orbit.front.addEventListener('click', () => { pauseSpin(); rotate(0, 0); fit(); });
+  orbit.top?.addEventListener('click', () => { pauseSpin(); rotate(0, -Math.PI / 2); fit(); });
+  orbit.side?.addEventListener('click', () => { pauseSpin(); rotate(Math.PI / 2, 0); fit(); });
   orbit.spatial?.addEventListener('click', spatialView);
   orbit.frame.addEventListener('click', () => fit(trace.length ? trace : [selected]));
   orbit.spin?.addEventListener('click', () => {
@@ -727,5 +750,5 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   orbit.wires.addEventListener('webglcontextlost', redraw);
   orbit.wires.addEventListener('webglcontextrestored', redraw);
   new ResizeObserver(size).observe(canvas);
-  return { load, setLayout, spatialView, pauseSpin, zoom, fit: () => fit(), select, highlight };
+  return { load, setLayout, setViewSettings, spatialView, pauseSpin, zoom, fit: () => fit(), select, highlight };
 }

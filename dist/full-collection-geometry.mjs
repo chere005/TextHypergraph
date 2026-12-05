@@ -10,6 +10,7 @@ function setting(settings, key) {
 
 function allocateArchive(header) {
   const { nodes, totals } = header ?? {};
+  const documents = header?.documents ?? [];
   const edges = totals?.relations;
   if (header?.schema !== 'text-hypergraph-collection/v1'
       || !Array.isArray(nodes) || !nodes.length || !Number.isSafeInteger(edges) || edges < 0
@@ -18,10 +19,19 @@ function allocateArchive(header) {
         && Number.isSafeInteger(entry[1]) && entry[1] > 0)) {
     throw new Error('Invalid collection archive header.');
   }
+  if (!Array.isArray(documents) || documents.length > 256
+      || !documents.every(document => Number.isSafeInteger(document?.relations) && document.relations >= 0)) {
+    throw new Error('Invalid book metadata in collection archive header.');
+  }
+  const copies = documents.reduce((sum, document) => sum + document.relations, 0);
   const WordId = nodes.length <= 2 ** 16 ? Uint16Array : Uint32Array;
   return {
     nodes,
     edges,
+    documents,
+    relationCopies: new Uint32Array(documents.length ? edges + 1 : 0),
+    hubBooks: new Uint8Array(copies),
+    bookSpokes: 0,
     members: new WordId(edges * maxArity),
     arities: new Uint8Array(edges),
     arityCounts: new Uint32Array(maxArity + 1),
@@ -32,9 +42,10 @@ function allocateArchive(header) {
 export async function readCollectionGeometry(body) {
   const reader = body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  let archive, affinity, normalizers;
+  let archive, affinity, normalizers, perBookRelations;
   let relation = 0;
   let member = 0;
+  let copy = 0;
 
   function line(record) {
     if (!record.trim()) return;
@@ -43,10 +54,11 @@ export async function readCollectionGeometry(body) {
       archive = allocateArchive(row);
       affinity = new Float64Array(archive.nodes.length);
       normalizers = Float64Array.from(archive.nodes, ([, count]) => 1 / count ** 0.7);
+      perBookRelations = new Uint32Array(archive.documents.length);
       return;
     }
     if (!Array.isArray(row)) throw new Error('Invalid relation in collection archive.');
-    const [ids, count] = row;
+    const [ids, count, books] = row;
     if (!Array.isArray(ids) || ids.length < 2 || ids.length > maxArity
         || relation >= archive.edges || !Number.isSafeInteger(count) || count < 1) {
       throw new Error('Invalid relation in collection archive.');
@@ -72,6 +84,28 @@ export async function readCollectionGeometry(body) {
         archive.partners[right] = left;
       }
     }
+    if (archive.documents.length) {
+      if (!Array.isArray(books) || !books.length || copy + books.length > archive.hubBooks.length) {
+        throw new Error('Invalid relation book membership in collection archive.');
+      }
+      let previous = -1;
+      let occurrences = 0;
+      for (const entry of books) {
+        const book = entry?.[0];
+        const bookCount = entry?.[1];
+        if (!Number.isInteger(book) || book <= previous || book >= archive.documents.length
+            || !Number.isSafeInteger(bookCount) || bookCount < 1) {
+          throw new Error('Invalid relation book entry in collection archive.');
+        }
+        archive.hubBooks[copy++] = book;
+        perBookRelations[book]++;
+        previous = book;
+        occurrences += bookCount;
+      }
+      if (occurrences !== count) throw new Error('Book occurrence counts disagree with the relation total.');
+      archive.relationCopies[relation] = copy;
+      archive.bookSpokes += books.length * ids.length;
+    }
   }
 
   let pending = '';
@@ -90,6 +124,9 @@ export async function readCollectionGeometry(body) {
     line(pending + decoder.decode());
     if (!archive || relation !== archive.edges) {
       throw new Error('Incomplete collection archive.');
+    }
+    if (archive.documents.some(({ relations }, book) => relations !== perBookRelations[book])) {
+      throw new Error('Incomplete book membership in collection archive.');
     }
     archive.members = archive.members.subarray(0, member);
     return archive;
@@ -272,8 +309,8 @@ function ensureDistinctHorizontalPositions(positions) {
   }
 }
 
-export function buildCollectionGeometry(archive, layout = 'force', settings) {
-  const { nodes, edges, members, arities } = archive;
+export function collectionLayoutPositions(archive, layout = 'force', settings) {
+  const { nodes, edges } = archive;
   const spread = setting(settings, 'spread');
   const depth = setting(settings, 'depth');
   const pull = setting(settings, 'pull');
@@ -289,6 +326,12 @@ export function buildCollectionGeometry(archive, layout = 'force', settings) {
   for (let coordinate = 0; coordinate < positions.length; coordinate++) {
     positions[coordinate] /= extent;
   }
+  return positions;
+}
+
+export function buildCollectionGeometry(archive, layout = 'force', settings) {
+  const { nodes, edges, members, arities } = archive;
+  const positions = collectionLayoutPositions(archive, layout, settings);
   const indices = new Uint32Array(members.length * 2);
   let member = 0;
   for (let edge = 0; edge < edges; edge++) {

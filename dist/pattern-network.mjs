@@ -61,6 +61,7 @@ export function createPatternNetwork({ canvas, status, tooltip, orbit, onPattern
       network.highlight(members ? [hub, ...members] : [], true, { incidence: true });
     },
     setLayout: network.setLayout,
+    setViewSettings: network.setViewSettings,
     spatialView: network.spatialView,
     pauseSpin: network.pauseSpin,
     fit: network.fit,

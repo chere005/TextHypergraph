@@ -49,7 +49,8 @@ function renderStatus(text, error = false) {
 const network = createPatternNetwork({
   canvas:$('network'), status:$('pattern-graph-status'), tooltip:$('pattern-tip'),
   orbit:{ wires:$('network-wires'), toggle:$('pattern-orbit'), spin:$('pattern-spin'), left:$('pattern-left'), right:$('pattern-right'),
-    front:$('pattern-front'), spatial:$('pattern-spatial'), frame:$('pattern-frame'), help:$('pattern-help') },
+    front:$('pattern-front'), spatial:$('pattern-spatial'), top:$('pattern-top'), side:$('pattern-side'),
+    frame:$('pattern-frame'), help:$('pattern-help'), clear:clearSelection },
   onPattern(pattern) { choose(filtered.find(edge => edge.pattern === pattern), true); },
   onMember(label) { member = member === label ? '' : label; applyFilter(); },
 });
@@ -127,6 +128,7 @@ function exampleCitation(example, evidence, edge) {
 }
 
 function showDetails(edge) {
+  $('pattern-clear').disabled = !edge;
   const detail = $('pattern-detail');
   detail.replaceChildren();
   detail.scrollTop = 0;
@@ -167,6 +169,7 @@ function showDetails(edge) {
 
 function choose(edge, reveal = false) {
   if (!edge) return;
+  if (edge === selected) { clearSelection(); return; }
   network.pauseSpin();
   selected = edge;
   for (const button of $('patterns-list').querySelectorAll('button')) {
@@ -177,6 +180,17 @@ function choose(edge, reveal = false) {
   showGraph();
   syncURL();
 }
+
+function clearSelection() {
+  if (!selected) return;
+  selected = undefined;
+  for (const button of $('patterns-list').querySelectorAll('button')) button.setAttribute('aria-pressed', 'false');
+  showDetails();
+  showGraph();
+  syncURL();
+}
+
+$('pattern-clear').addEventListener('click', clearSelection);
 
 function applyFilter(preferred = selected?.pattern) {
   if (!dataset) return;

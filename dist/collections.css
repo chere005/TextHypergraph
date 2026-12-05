@@ -6,7 +6,6 @@
 .collection-import:focus-within { outline:2px solid var(--focus); outline-offset:3px; }
 .collection-import input { position:absolute; width:1px; height:1px; padding:0; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
 .collection-page button[aria-pressed='true'] { color:var(--mint); background:var(--mint-dark); border-color:var(--mint); }
-.collection-workspace[data-view='planes'] .layout-slider:has([data-setting='pull']) { display:none; }
 .collection-frame :is(#network,#document-planes) { display:block; width:100%; height:clamp(395px,57vh,660px); touch-action:none; }
 .collection-frame #document-planes { cursor:grab; }
 .collection-frame #document-planes:active { cursor:grabbing; }
@@ -17,6 +16,7 @@
 #full-collection-labels:active { cursor:grabbing; }
 .full-collection-frame .graph-load { color:var(--ink); }
 .full-collection-frame .graph-tip { pointer-events:none; }
+.collection-workspace[data-custom-planes='true'] [data-parameter='pull'] { display:none; }
 .full-density { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; padding-bottom:.55rem; }
 .full-density input { width:min(15rem,100%); }
 @media(prefers-color-scheme:dark) { .full-collection-frame { background:#101827; } }

@@ -42,7 +42,7 @@ const network = createNetwork({
   canvas: $('#network'),
   orbit: { wires: $('#network-wires'), toggle: $('#network-orbit'), spin: $('#network-spin'), left: $('#network-rotate-left'),
     right: $('#network-rotate-right'), front: $('#network-front'), spatial: $('#network-spatial'),
-    frame: $('#network-frame'), help: $('#graph-help') },
+    top: $('#network-top'), side: $('#network-side'), frame: $('#network-frame'), help: $('#graph-help'), clear: clearWord },
   status: $('#graph-load'),
   tooltip: $('#graph-tip'),
   onWord(word) { focusWord(word, false); },

@@ -59,4 +59,17 @@ test('the renderer retains all 66 planes and the exact marker and connection cou
   assert.notDeepEqual(moves[0], spatial);
   events.get('keydown')({ key: 'PageDown', preventDefault: mockMethod });
   assert.equal(selected, 0);
+
+  renderer.spatialView();
+  const arrangements = new Set();
+  for (const preset of ['force', 'rings', 'layers', 'grid']) {
+    moves = [];
+    fills = markers = 0;
+    renderer.setLayout(preset, { spread:.71, depth:.8 });
+    updates.shift()();
+    arrangements.add(JSON.stringify(moves.slice(0, 66)));
+    assert.equal(fills - markers, 66);
+    assert.equal(moves.length - 66, expectedMarkers - 1);
+  }
+  assert.equal(arrangements.size, 4);
 });

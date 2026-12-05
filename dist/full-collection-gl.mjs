@@ -1,9 +1,11 @@
 const viewDistance = 4.5;
 const darkColors = {
-  wires: [0.58, 0.69, 0.91], hubs: [0.88, 0.67, 0.42], words: [0.54, 0.86, 0.95], selected: [1, 0.81, 0.42],
+  wires: [0.58, 0.69, 0.91], bridges: [0.96, 0.55, 0.78], hubs: [0.88, 0.67, 0.42], words: [0.54, 0.86, 0.95],
+  selected: [1, 0.81, 0.42], selectedBridges: [1, 0.62, 0.86],
 };
 const lightColors = {
-  wires: [0.22, 0.34, 0.61], hubs: [0.62, 0.36, 0.19], words: [0.11, 0.46, 0.55], selected: [0.67, 0.32, 0.12],
+  wires: [0.22, 0.34, 0.61], bridges: [0.61, 0.21, 0.56], hubs: [0.62, 0.36, 0.19], words: [0.11, 0.46, 0.55],
+  selected: [0.67, 0.32, 0.12], selectedBridges: [0.65, 0.11, 0.52],
 };
 
 function viewParameters({ width, height, yaw = 0, pitch = 0, scale, panX = 0, panY = 0 }) {
@@ -54,8 +56,8 @@ const geometryFragment = `#version 300 es
 
   void main() {
     float depthCue = clamp(1.0 + depth * 0.21, 0.67, 1.35);
-    if (style == 2) {
-      color = vec4(depthCue, 0.0, 0.0, 0.0);
+    if (style >= 2) {
+      color = style == 2 ? vec4(depthCue, 0.0, 0.0, 0.0) : vec4(0.0, depthCue, 0.0, 0.0);
       return;
     }
     float coverage = 1.0;
@@ -77,14 +79,17 @@ const compositeFragment = `#version 300 es
   precision highp float;
   uniform sampler2D density;
   uniform vec4 paint;
-  uniform float exposure;
+  uniform vec4 bridgePaint;
+  uniform vec2 exposure;
   uniform vec2 outputSize;
   out vec4 color;
 
   void main() {
-    float count = texture(density, gl_FragCoord.xy / outputSize).r;
-    float alpha = paint.a * (1.0 - exp(-count * exposure));
-    color = vec4(paint.rgb * alpha, alpha);
+    vec2 counts = texture(density, gl_FragCoord.xy / outputSize).rg;
+    vec2 opacity = vec2(paint.a, bridgePaint.a) * (vec2(1.0) - exp(-counts * exposure));
+    vec4 spokes = vec4(paint.rgb, 1.0) * opacity.x;
+    vec4 bridges = vec4(bridgePaint.rgb, 1.0) * opacity.y;
+    color = bridges + spokes * (1.0 - opacity.y);
   }`;
 
 function makeProgram(gl, vertexSource, fragmentSource) {
@@ -120,19 +125,22 @@ function makeResources(gl) {
   const array = gl.createVertexArray();
   const vertices = gl.createBuffer();
   const indices = gl.createBuffer();
+  const bridges = gl.createBuffer();
   const selectedIndices = gl.createBuffer();
   const selectedHubs = gl.createBuffer();
-  if (!(program && array && vertices && indices && selectedIndices && selectedHubs)) {
+  const selectedBridges = gl.createBuffer();
+  const buffers = { vertices, indices, bridges, selectedIndices, selectedHubs, selectedBridges };
+  if (!(program && array && Object.values(buffers).every(Boolean))) {
     if (program) gl.deleteProgram(program);
     if (array) gl.deleteVertexArray(array);
-    for (const buffer of [vertices, indices, selectedIndices, selectedHubs]) if (buffer) gl.deleteBuffer(buffer);
+    for (const buffer of Object.values(buffers)) if (buffer) gl.deleteBuffer(buffer);
     return null;
   }
   const uniforms = locations(gl, program, ['yaw', 'pitch', 'camera', 'viewport', 'size', 'paint', 'style']);
   const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const floatTarget = gl.getExtension('EXT_color_buffer_float');
   const composite = floatTarget ? makeProgram(gl, compositeVertex, compositeFragment) : null;
-  const compositeUniforms = composite ? locations(gl, composite, ['density', 'paint', 'exposure', 'outputSize']) : null;
+  const compositeUniforms = composite ? locations(gl, composite, ['density', 'paint', 'bridgePaint', 'exposure', 'outputSize']) : null;
   gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
   gl.enableVertexAttribArray(0);
@@ -141,7 +149,7 @@ function makeResources(gl) {
   gl.bindVertexArray(null);
   gl.bindBuffer(gl.ARRAY_BUFFER, null);
   gl.clearColor(0, 0, 0, 0);
-  return { program, array, vertices, indices, selectedIndices, selectedHubs, uniforms, limit, composite, compositeUniforms,
+  return { program, array, buffers, uniforms, limit, composite, compositeUniforms,
     density: null, densityUnavailable: false, highlight: null };
 }
 
@@ -152,9 +160,11 @@ function removeDensity(gl, resources) {
   resources.density = null;
 }
 
-function densityTarget(gl, resources, width, height) {
+function densityTarget(gl, resources, width, height, twoLayers) {
   if (!resources.composite || resources.densityUnavailable) return null;
-  if (resources.density?.width === width && resources.density.height === height) return resources.density;
+  if (resources.density?.width === width && resources.density.height === height && resources.density.twoLayers === twoLayers) {
+    return resources.density;
+  }
   removeDensity(gl, resources);
   const framebuffer = gl.createFramebuffer();
   const texture = gl.createTexture();
@@ -164,14 +174,15 @@ function densityTarget(gl, resources, width, height) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, width, height, 0, gl.RED, gl.HALF_FLOAT, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, twoLayers ? gl.RG16F : gl.R16F,
+      width, height, 0, twoLayers ? gl.RG : gl.RED, gl.HALF_FLOAT, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindTexture(gl.TEXTURE_2D, null);
     if (complete) {
-      resources.density = { framebuffer, texture, width, height };
+      resources.density = { framebuffer, texture, width, height, twoLayers };
       return resources.density;
     }
   }
@@ -183,20 +194,25 @@ function densityTarget(gl, resources, width, height) {
 
 function geometryValid(geometry) {
   if (!geometry) return false;
-  const { positions, indices, nodes } = geometry;
+  const { positions, indices, bridges, nodes } = geometry;
   return positions instanceof Float32Array && positions.length % 3 === 0 &&
-    indices instanceof Uint32Array && indices.length % 2 === 0 && Array.isArray(nodes) && nodes.length <= positions.length / 3;
+    indices instanceof Uint32Array && indices.length % 2 === 0 &&
+    (bridges === undefined || (bridges instanceof Uint32Array && bridges.length % 2 === 0)) &&
+    Array.isArray(nodes) && nodes.length <= positions.length / 3;
 }
 
-function loadGeometry(gl, buffers, geometry) {
-  gl.bindVertexArray(buffers.array);
+function loadGeometry(gl, resources, geometry) {
+  const { array, buffers } = resources;
+  gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.vertices);
   gl.bufferData(gl.ARRAY_BUFFER, geometry.positions, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geometry.indices, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.bridges);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geometry.bridges ?? 0, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER, null);
   gl.bindVertexArray(null);
-  buffers.highlight = null;
+  resources.highlight = null;
   return gl.getError() === gl.NO_ERROR;
 }
 
@@ -247,16 +263,20 @@ export function createFullCollectionGL(canvas) {
     if (canvas.height !== height) canvas.height = height;
     const colors = options.dark ? darkColors : lightColors;
     const opacity = Math.min(1, Math.max(0, options.opacity ?? 1));
+    const bridgeOpacity = Math.min(1, Math.max(0, options.bridgeOpacity ?? opacity));
     const zoom = view.scale / (Math.min(view.width, view.height) * 0.43);
     const complexity = Math.max(1, Math.sqrt(geometry.indices.length / 120000) / Math.max(1, zoom));
+    const bridgeCount = geometry.bridges?.length ?? 0;
+    const bridgeComplexity = Math.max(1, Math.sqrt(bridgeCount / 120000) / Math.max(1, zoom));
     const outputWidth = gl.drawingBufferWidth;
     const outputHeight = gl.drawingBufferHeight;
     // The dense layer reaches full count at every frame. A smaller target
     // reduces raster work while preserving full-size point and highlight layers.
-    const rasterScale = geometry.indices.length > 2_000_000 ? 0.55 : 1;
-    const target = geometry.indices.length > 30000 ? densityTarget(gl, resources,
-      Math.max(1, Math.round(outputWidth * rasterScale)), Math.max(1, Math.round(outputHeight * rasterScale))) : null;
-    const { program, array, indices, uniforms } = resources;
+    const elements = geometry.indices.length + bridgeCount;
+    const rasterScale = elements > 2_000_000 ? 0.55 : 1;
+    const target = elements > 30000 ? densityTarget(gl, resources,
+      Math.max(1, Math.round(outputWidth * rasterScale)), Math.max(1, Math.round(outputHeight * rasterScale)), bridgeCount > 0) : null;
+    const { program, array, buffers, uniforms } = resources;
     gl.viewport(0, 0, target?.width ?? outputWidth, target?.height ?? outputHeight);
     gl.enable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target?.framebuffer ?? null);
@@ -267,12 +287,17 @@ export function createFullCollectionGL(canvas) {
     gl.uniform2f(uniforms.pitch, view.cp, view.sp);
     gl.uniform3f(uniforms.camera, view.x, view.y, view.scale);
     gl.uniform2f(uniforms.viewport, view.width, view.height);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
 
     if (target) {
       gl.blendFunc(gl.ONE, gl.ONE);
       pass(gl, uniforms, 2, colors.wires, 1);
       gl.drawElements(gl.LINES, geometry.indices.length, gl.UNSIGNED_INT, 0);
+      if (bridgeCount) {
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.bridges);
+        pass(gl, uniforms, 3, colors.bridges, 1);
+        gl.drawElements(gl.LINES, bridgeCount, gl.UNSIGNED_INT, 0);
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, outputWidth, outputHeight);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -284,8 +309,10 @@ export function createFullCollectionGL(canvas) {
       const paint = colors.wires;
       const composite = resources.compositeUniforms;
       gl.uniform1i(composite.density, 0);
-      gl.uniform1f(composite.exposure, 0.13 * rasterScale * Math.sqrt(dpr) / complexity);
+      const exposure = rasterScale * Math.sqrt(dpr);
+      gl.uniform2f(composite.exposure, 0.13 * exposure / complexity, 0.29 * exposure / bridgeComplexity);
       gl.uniform4f(composite.paint, paint[0], paint[1], paint[2], opacity * 0.63);
+      gl.uniform4f(composite.bridgePaint, ...colors.bridges, bridgeOpacity * 0.59);
       gl.uniform2f(composite.outputSize, outputWidth, outputHeight);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -296,20 +323,26 @@ export function createFullCollectionGL(canvas) {
       alphaBlend(gl);
       pass(gl, uniforms, 0, colors.wires, opacity * Math.max(0.006, 0.18 / complexity));
       gl.drawElements(gl.LINES, geometry.indices.length, gl.UNSIGNED_INT, 0);
+      if (bridgeCount) {
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.bridges);
+        pass(gl, uniforms, 0, colors.bridges, bridgeOpacity * Math.max(0.006, 0.21 / bridgeComplexity));
+        gl.drawElements(gl.LINES, bridgeCount, gl.UNSIGNED_INT, 0);
+      }
     }
 
     alphaBlend(gl);
     const vertexCount = geometry.positions.length / 3;
     const wordCount = geometry.nodes.length;
+    const pointScale = options.pointScale ?? 1;
     if (options.hubs !== false) {
-      pass(gl, uniforms, 1, colors.hubs, 0.12 / complexity, Math.max(1.4, dpr * Math.min(2.5, 1 + zoom * 0.23)));
+      pass(gl, uniforms, 1, colors.hubs, 0.12 / complexity, pointScale * Math.max(1.4, dpr * Math.min(2.5, 1 + zoom * 0.23)));
       gl.drawArrays(gl.POINTS, wordCount, vertexCount - wordCount);
     }
-    pass(gl, uniforms, 1, colors.words, 0.66 / Math.sqrt(complexity), Math.max(1.5, dpr * Math.min(4.5, 1.3 + zoom * 0.48)));
+    pass(gl, uniforms, 1, colors.words, 0.66 / Math.sqrt(complexity), pointScale * Math.max(1.5, dpr * Math.min(4.5, 1.3 + zoom * 0.48)));
     gl.drawArrays(gl.POINTS, 0, wordCount);
 
     const highlighted = options.highlighted;
-    if (highlighted) drawHighlight(gl, resources, highlighted, colors.selected, dpr);
+    if (highlighted) drawHighlight(gl, resources, highlighted, colors, dpr);
     if (Number.isInteger(options.focus) && options.focus >= 0 && options.focus < vertexCount) {
       pass(gl, uniforms, 1, colors.selected, 1, Math.max(7, dpr * 8));
       gl.drawArrays(gl.POINTS, options.focus, 1);
@@ -342,7 +375,7 @@ export function createFullCollectionGL(canvas) {
       gl.useProgram(null);
       removeDensity(gl, resources);
       gl.deleteVertexArray(resources.array);
-      for (const key of ['vertices', 'indices', 'selectedIndices', 'selectedHubs']) gl.deleteBuffer(resources[key]);
+      for (const buffer of Object.values(resources.buffers)) gl.deleteBuffer(buffer);
       gl.deleteProgram(resources.program);
       if (resources.composite) gl.deleteProgram(resources.composite);
     }
@@ -351,16 +384,18 @@ export function createFullCollectionGL(canvas) {
   } };
 }
 
-function drawHighlight(gl, resources, highlight, rgb, dpr) {
-  for (const [key, buffer, primitive, size, opacity] of [
-    ['indices', resources.selectedIndices, gl.LINES, 1, 0.82],
-    ['hubs', resources.selectedHubs, gl.POINTS, Math.max(5, dpr * 5.5), 0.88],
+function drawHighlight(gl, resources, highlight, colors, dpr) {
+  const { buffers, uniforms } = resources;
+  for (const [key, buffer, primitive, rgb, size, opacity] of [
+    ['indices', buffers.selectedIndices, gl.LINES, colors.selected, 1, 0.82],
+    ['bridges', buffers.selectedBridges, gl.LINES, colors.selectedBridges, 1, 0.87],
+    ['hubs', buffers.selectedHubs, gl.POINTS, colors.selected, Math.max(5, dpr * 5.5), 0.88],
   ]) {
     const values = highlight[key];
     if (!(values instanceof Uint32Array) || !values.length) continue;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
     if (values !== resources.highlight?.[key]) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, values, gl.DYNAMIC_DRAW);
-    pass(gl, resources.uniforms, primitive === gl.POINTS ? 1 : 0, rgb, opacity, size);
+    pass(gl, uniforms, primitive === gl.POINTS ? 1 : 0, rgb, opacity, size);
     gl.drawElements(primitive, values.length, gl.UNSIGNED_INT, 0);
   }
   resources.highlight = highlight;

@@ -83,7 +83,7 @@ function planePath(ctx, corners) {
   ctx.closePath();
 }
 
-export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
+export function createDocumentPlanes({ canvas, tooltip, onDocument, onClear, spin, orbit }) {
   const ctx = canvas.getContext('2d');
   const theme = matchMedia('(prefers-color-scheme: light)');
   const motion = spin && matchMedia('(prefers-reduced-motion: reduce)');
@@ -95,6 +95,8 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
   let hovered = -1;
   let spread = 55;
   let depth = 65;
+  let layout = 'force';
+  let lineVisibility = .9, pointScale = 1, rotationSpeed = 1;
   let pose = { ...spatialPose };
   let width = 1, height = 1, density = 1;
   let scale = 1, centerX = 0, centerY = 0, magnification = 1, panX = 0, panY = 0;
@@ -107,6 +109,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
   let faces = [];
   let labels = [];
   let maximum = 1;
+  let orbitEnabled = true;
   tooltip.hidden = true;
 
   function geometry() {
@@ -114,10 +117,22 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
     const lateralX = 110 + 3.7 * spread;
     const lateralY = 130 + 2.5 * spread;
     const thickness = 15.7 * depth;
+    const columns = Math.ceil(Math.sqrt(docs.length));
+    const rows = Math.ceil(docs.length / columns);
     return docs.map((doc, index) => {
       const order = docs.length < 2 ? 0 : index / (docs.length - 1) - 0.5;
-      const x = order * lateralX;
-      const y = order * lateralY;
+      let x = order * lateralX;
+      let y = order * lateralY;
+      if (layout === 'rings' && docs.length > 1) {
+        const angle = index * 2 * Math.PI / docs.length;
+        x = Math.cos(angle) * lateralX;
+        y = Math.sin(angle) * lateralY;
+      } else if (layout === 'layers') {
+        x = y = 0;
+      } else if (layout === 'grid') {
+        x = (index % columns - (columns - 1) / 2) * lateralX;
+        y = (Math.floor(index / columns) - (rows - 1) / 2) * lateralY;
+      }
       const z = -order * thickness;
       return { index, doc, middle:project(x, y, z),
         corners:cornerOffsets.map(([dx, dy]) => project(x + dx, y + dy, z)),
@@ -205,7 +220,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
     }
     if (spinning) {
       spinTime = time;
-      pose.yaw = (pose.yaw + spinSpeed * Math.min(elapsed, 100) / 1000) % (2 * Math.PI);
+      pose.yaw = (pose.yaw + rotationSpeed * spinSpeed * Math.min(elapsed, 100) / 1000) % (2 * Math.PI);
     }
     const colors = theme.matches ? palette.light : palette.dark;
     ctx.setTransform(density, 0, 0, density, 0, 0);
@@ -229,7 +244,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
     if (spinning && elapsed > 0) frameGeometry(planes);
     for (const face of planes) {
       faces.push({ ...face, corners:face.corners.map(screen), marker:screen(face.marker),
-        radius:counts[face.index] ? 3 + 5 * Math.sqrt(Math.log1p(counts[face.index]) / maximum) : 0 });
+        radius:counts[face.index] ? pointScale * (3 + 5 * Math.sqrt(Math.log1p(counts[face.index]) / maximum)) : 0 });
     }
     const ordered = faces.slice().sort((a, b) => a.middle.depth - b.middle.depth);
     for (const face of ordered) {
@@ -246,7 +261,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
     }
 
     if (connections.length) {
-      ctx.globalAlpha = 0.76;
+      ctx.globalAlpha = 0.76 * lineVisibility;
       ctx.lineWidth = 1.6;
       ctx.strokeStyle = colors.track;
       ctx.beginPath();
@@ -284,7 +299,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
   }
 
   function canSpin() {
-    return spinEnabled && docs.length && depth > 0 && !drag && onScreen && !document.hidden;
+    return spinEnabled && docs.length && depth > 0 && rotationSpeed > 0 && !drag && onScreen && !document.hidden;
   }
 
   function scheduleSpin() {
@@ -305,7 +320,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
 
   function updateSpin() {
     if (!spin) return;
-    const available = docs.length > 0 && depth > 0;
+    const available = docs.length > 0 && depth > 0 && rotationSpeed > 0;
     const enabled = available && spinEnabled;
     spin.disabled = !available;
     spin.textContent = enabled ? 'Pause rotation' : 'Auto rotate';
@@ -387,7 +402,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
   canvas.addEventListener('pointerdown', event => {
     if (!docs.length || !event.isPrimary || event.button !== 0) return;
     const point = pointerPosition(event);
-    drag = { ...point, ...pose, panX, panY, shift:event.shiftKey, id:event.pointerId, moved:false };
+    drag = { ...point, ...pose, panX, panY, pan:event.shiftKey === orbitEnabled, id:event.pointerId, moved:false };
     canvas.setPointerCapture(event.pointerId);
     canvas.dataset.dragging = 'true';
     hideHover();
@@ -407,11 +422,11 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
       pauseSpin();
     }
     if (!drag.moved) return;
-    if (drag.shift) {
+    if (drag.pan) {
       panX = drag.panX + dx;
       panY = drag.panY + dy;
     } else {
-      pose = { yaw:(drag.yaw + dx * 0.008) % (2 * Math.PI), pitch:clamp(drag.pitch + dy * 0.008, -1.45, 1.45) };
+      pose = { yaw:(drag.yaw + dx * 0.008) % (2 * Math.PI), pitch:clamp(drag.pitch + dy * 0.008, -Math.PI / 2, Math.PI / 2) };
     }
     redraw();
   });
@@ -423,7 +438,9 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
     pauseSpin();
     if (clicked) {
       const { x, y } = pointerPosition(event);
-      selectFromCanvas(pick(x, y));
+      const index = pick(x, y);
+      if (index < 0) onClear?.();
+      else selectFromCanvas(index);
     }
   });
   canvas.addEventListener('lostpointercapture', () => {
@@ -444,7 +461,10 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
     const movement = movements[event.key];
     if (movement) {
       pauseSpin();
-      pose = { yaw:(pose.yaw + movement[0]) % (2 * Math.PI), pitch:clamp(pose.pitch + movement[1], -1.45, 1.45) };
+      if (event.shiftKey === orbitEnabled) {
+        panX += movement[0] * 160;
+        panY += movement[1] * 160;
+      } else pose = { yaw:(pose.yaw + movement[0]) % (2 * Math.PI), pitch:clamp(pose.pitch + movement[1], -Math.PI / 2, Math.PI / 2) };
       redraw();
     } else if (event.key === '+' || event.key === '=') changeZoom(1.2);
     else if (event.key === '-') changeZoom(1 / 1.2);
@@ -467,6 +487,11 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
   }
   new ResizeObserver(resize).observe(canvas);
   theme.addEventListener('change', redraw);
+  orbit?.addEventListener('click', () => {
+    orbitEnabled = !orbitEnabled;
+    orbit.textContent = orbitEnabled ? 'Drag to orbit' : 'Drag to pan';
+    orbit.setAttribute('aria-pressed', String(orbitEnabled));
+  });
   if (spin) {
     spin.addEventListener('click', () => { spinEnabled = !spinEnabled; updateSpin(); });
     new IntersectionObserver(([entry]) => {
@@ -496,17 +521,38 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, spin }) {
       updateSpin();
     },
     select,
-    setSpread(percent) {
-      spread = clamp(Number(percent) || 0, 0, 100);
-      fitBounds();
-    },
-    setDepth(percent) {
-      depth = clamp(Number(percent) || 0, 0, 100);
+    setLayout(preset, { spread:spacing, depth:separation }) {
+      if (layout === preset && spread === spacing * 100 && depth === separation * 100) return;
+      layout = preset;
+      spread = spacing * 100;
+      depth = separation * 100;
       fitBounds();
       updateSpin();
     },
+    setViewSettings({ line, speed, points }) {
+      lineVisibility = line;
+      pointScale = points;
+      rotationSpeed = speed * 2;
+      updateSpin();
+      redraw();
+    },
+    rotate(yaw, pitch) {
+      pauseSpin();
+      setPose({ yaw:pose.yaw + yaw, pitch:clamp(pose.pitch + pitch, -Math.PI / 2, Math.PI / 2) });
+    },
     front() { pauseSpin(); setPose(frontPose); },
+    top() { pauseSpin(); setPose({ yaw:0, pitch:-Math.PI / 2 }); },
+    side() { pauseSpin(); setPose({ yaw:Math.PI / 2, pitch:0 }); },
     spatialView() { setPose(spatialPose); },
+    frameSelection() {
+      if (selected < 0) return;
+      pauseSpin();
+      const { x, y } = geometry()[selected].middle;
+      magnification = 2;
+      panX = (centerX - x) * scale * magnification;
+      panY = (centerY - y) * scale * magnification;
+      redraw();
+    },
     pauseSpin,
     zoom(factor) { if (factor > 0 && Number.isFinite(factor)) changeZoom(factor); },
     fit() { fitBounds(true); },

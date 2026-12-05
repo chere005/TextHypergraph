@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { createReadStream } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { buildCollectionGeometry, readCollectionGeometry } from '../dist/full-collection-geometry.mjs';
+import { buildCollectionBookGeometry, readCollectionBookWordCounts } from '../dist/full-collection-books.mjs';
 
 const nodes = [['the', 51], ['deep', 12], ['river', 9], ['flowed', 7], ['sea', 5], ['été', 2]];
 const relations = [
@@ -34,6 +36,29 @@ function triples(positions) {
     points.push([...positions.subarray(offset, offset + 3)]);
   }
   return points;
+}
+
+const bookTexts = ['the river river. the river. été.', 'the river flowed river.', 'river flowed river sea.'];
+const documents = [
+  { id: 'one', title: 'Book One · King James Bible', book: 'Book One', testament: 'Old Testament', file: 'bible/one.txt', tokens: 6, words: 3, relations: 2 },
+  { id: 'two', title: 'Book Two · King James Bible', book: 'Book Two', testament: 'Old Testament', file: 'bible/two.txt', tokens: 4, words: 3, relations: 2 },
+  { id: 'three', title: 'Book Three · King James Bible', book: 'Book Three', testament: 'New Testament', file: 'bible/three.txt', tokens: 4, words: 3, relations: 1 },
+];
+const bookRelations = [
+  [[0, 2], 3, [[0, 2], [1, 1]]],
+  [[2, 2], 1, [[0, 1]]],
+  [[2, 3, 2], 2, [[1, 1], [2, 1]]],
+];
+const bookFixture = [{ schema: 'text-hypergraph-collection/v1', documents, nodes, totals: { relations: bookRelations.length } }, ...bookRelations]
+  .map(row => JSON.stringify(row)).join('\n');
+
+let bibleArchive;
+const bibleFile = new URL('../dist/data/bible/hypergraph.jsonl.gz', import.meta.url);
+
+function readBibleArchive() {
+  return bibleArchive ??= readCollectionGeometry(
+    Readable.toWeb(createReadStream(bibleFile)).pipeThrough(new DecompressionStream('gzip')),
+  );
 }
 
 test('packed geometry preserves all ordered members, including repeated word positions', async () => {
@@ -88,18 +113,20 @@ test('all layout presets keep separate hubs, appropriate depth, and stable order
 test('archive validation rejects an incomplete relation count and unknown word IDs', async () => {
   await assert.rejects(readCollectionGeometry(archiveBody(relations, 8)), /Incomplete/);
   await assert.rejects(readCollectionGeometry(archiveBody([[[0, 6], 1, []]])), /Unknown word vertex/);
+  const mismatchedBookTotal = bookFixture.replace('[[0,2],3,', '[[0,2],4,');
+  await assert.rejects(readCollectionGeometry(new Response(mismatchedBookTotal).body), /Book occurrence counts disagree/);
 });
 
 test('worker transfers all buffers and reuses its inflated archive across layouts', async () => {
   const original = { self: globalThis.self, fetch: globalThis.fetch };
   const outbox = [];
-  let fetched = 0;
-  const source = [{ schema: 'text-hypergraph-collection/v1', nodes, totals: { relations: relations.length } }, ...relations]
-    .map(row => JSON.stringify(row)).join('\n');
+  const fetched = [];
   globalThis.self = { postMessage(message, transfers) { outbox.push(structuredClone(message, { transfer: transfers })); } };
-  globalThis.fetch = async () => {
-    fetched++;
-    return new Response(gzipSync(source));
+  globalThis.fetch = async url => {
+    fetched.push(url.pathname);
+    if (url.pathname.endsWith('hypergraph.jsonl.gz')) return new Response(gzipSync(bookFixture));
+    const book = documents.findIndex(document => url.pathname.endsWith(document.file));
+    return new Response(bookTexts[book]);
   };
   try {
     await import('../dist/full-collection-worker.mjs');
@@ -108,21 +135,54 @@ test('worker transfers all buffers and reuses its inflated archive across layout
       self.onmessage({ data: { action: 'build', id: 2, layout: 'rings' } }),
     ]);
     await self.onmessage({ data: { action: 'build', id: 3, layout: 'grid' } });
-    assert.equal(fetched, 1);
+    assert.equal(fetched.length, 1);
     assert.deepEqual(outbox.map(entry => [entry.action, entry.id]), [['geometry', 2], ['geometry', 3]]);
     assert.deepEqual(outbox[0].indices, outbox[1].indices);
     assert.deepEqual(outbox[0].arities, outbox[1].arities);
     assert.notDeepEqual(outbox[0].positions, outbox[1].positions);
+    await self.onmessage({ data: { action: 'build', id: 4, layout: 'layers', mode: 'books' } });
+    await self.onmessage({ data: { action: 'build', id: 5, layout: 'grid', mode: 'books' } });
+    assert.equal(fetched.length, 4);
+    assert.deepEqual([...outbox[2].bridges], [9, 10, 12, 13]);
+    assert.deepEqual(outbox[2].hubBooks, outbox[3].hubBooks);
+    assert.deepEqual(outbox[2].relationCopies, outbox[3].relationCopies);
+    assert.notDeepEqual(outbox[2].positions, outbox[3].positions);
   } finally {
     Object.assign(globalThis, original);
   }
 });
 
+test('book geometry uses exact local words, planar copies, and ordered bridges', async () => {
+  const archive = await readCollectionGeometry(new Response(bookFixture).body);
+  const counts = await readCollectionBookWordCounts(archive, document => bookTexts[documents.findIndex(entry => entry.id === document.id)]);
+  const view = buildCollectionBookGeometry(archive, counts, 'grid', { depth: 0 });
+  assert.equal(view.edges, 3);
+  assert.equal(view.hubs, 5);
+  assert.equal(view.incidences, 12);
+  assert.equal(view.bridgeCount, 2);
+  assert.deepEqual(view.nodes, [
+    ['the', 2, 0, 0], ['river', 3, 0, 2], ['été', 1, 0, 5],
+    ['the', 1, 1, 0], ['river', 2, 1, 2], ['flowed', 1, 1, 3],
+    ['river', 2, 2, 2], ['flowed', 1, 2, 3], ['sea', 1, 2, 4],
+  ]);
+  assert.deepEqual([...view.arities], [2, 2, 2, 3, 3]);
+  assert.deepEqual([...view.relationCopies], [0, 2, 3, 5]);
+  assert.deepEqual([...view.hubBooks], [0, 1, 0, 1, 2]);
+  assert.deepEqual([...view.indices], [9, 0, 9, 1, 10, 3, 10, 4, 11, 1, 11, 1, 12, 4, 12, 5, 12, 4, 13, 6, 13, 7, 13, 6]);
+  assert.deepEqual([...view.bridges], [9, 10, 12, 13]);
+  assert.deepEqual(view.planes.map(({ title, group }) => [title, group]), [
+    ['Book One', 'Old Testament'], ['Book Two', 'Old Testament'], ['Book Three', 'New Testament'],
+  ]);
+  const points = triples(view.positions);
+  for (let index = 0; index < view.nodes.length; index++) assert.equal(points[index][2], view.planes[view.nodes[index][2]].z);
+  for (let copy = 0; copy < view.hubs; copy++) assert.equal(points[view.nodes.length + copy][2], view.planes[view.hubBooks[copy]].z);
+  assert.deepEqual(points[9].slice(0, 2), points[10].slice(0, 2));
+  assert.deepEqual(points[12].slice(0, 2), points[13].slice(0, 2));
+  assert.ok(view.planes[0].z < view.planes[1].z && view.planes[1].z < view.planes[2].z);
+});
+
 test('the complete KJV archive retains every relation, position, hub, and repeated member', async () => {
-  const file = new URL('../dist/data/bible/hypergraph.jsonl.gz', import.meta.url);
-  const archive = await readCollectionGeometry(
-    Readable.toWeb(createReadStream(file)).pipeThrough(new DecompressionStream('gzip')),
-  );
+  const archive = await readBibleArchive();
   const geometry = buildCollectionGeometry(archive, 'force', { depth: 0 });
   assert.equal(geometry.nodes.length, 12772);
   assert.equal(geometry.edges, 1657590);
@@ -161,4 +221,65 @@ test('the complete KJV archive retains every relation, position, hub, and repeat
   }
   assert.equal(cursor, geometry.incidences);
   assert.equal(repeated, 81959);
+});
+
+test('all 66 KJV planes preserve every book incidence and bridge', async () => {
+  const archive = await readBibleArchive();
+  const dataRoot = new URL('../dist/data/', import.meta.url);
+  const counts = await readCollectionBookWordCounts(archive, document => readFile(new URL(document.file, dataRoot), 'utf8'));
+  const view = buildCollectionBookGeometry(archive, counts, 'force');
+  assert.equal(view.edges, 1657590);
+  assert.equal(view.nodes.length, 78563);
+  assert.equal(view.hubs, 2139131);
+  assert.equal(view.incidences, 7923645);
+  assert.equal(view.bridgeCount, 481541);
+  assert.equal(view.planes.length, 66);
+  assert.equal(view.planes[0].title, 'Genesis');
+  assert.equal(view.planes[65].title, 'Revelation');
+  assert.equal(view.nodes.reduce((sum, [, count]) => sum + count, 0), 789626);
+  assert.ok(view.planes.every((plane, index) => index === 0 || plane.z > view.planes[index - 1].z));
+
+  const linkedWords = new Uint8Array(view.nodes.length);
+  const bookHubs = new Uint32Array(view.planes.length);
+  let member = 0;
+  let spoke = 0;
+  let bridge = 0;
+  let repeated = 0;
+  for (let relation = 0; relation < view.edges; relation++) {
+    const arity = archive.arities[relation];
+    let hasRepeat = false;
+    for (let slot = 1; slot < arity; slot++) {
+      if (archive.members.indexOf(archive.members[member + slot], member) !== member + slot) hasRepeat = true;
+    }
+    const first = view.relationCopies[relation];
+    for (let copy = first; copy < view.relationCopies[relation + 1]; copy++) {
+      const hub = view.nodes.length + copy;
+      const book = view.hubBooks[copy];
+      bookHubs[book]++;
+      if (view.arities[copy] !== arity || view.positions[hub * 3 + 2] !== view.planes[book].z) {
+        assert.fail('A relation copy changed arity or left its book plane');
+      }
+      if (copy > first) {
+        if (view.bridges[bridge++] !== hub - 1 || view.bridges[bridge++] !== hub) {
+          assert.fail('A bridge did not connect two consecutive copies of the same relation');
+        }
+      }
+      for (let slot = 0; slot < arity; slot++) {
+        const sourceHub = view.indices[spoke++];
+        const vertex = view.indices[spoke++];
+        const [, , localBook, globalWord] = view.nodes[vertex];
+        if (sourceHub !== hub || localBook !== book || globalWord !== archive.members[member + slot]) {
+          assert.fail('An incidence went to the wrong local word or changed order');
+        }
+        linkedWords[vertex] = 1;
+      }
+      if (hasRepeat) repeated++;
+    }
+    member += arity;
+  }
+  assert.equal(spoke, view.incidences * 2);
+  assert.equal(bridge, view.bridgeCount * 2);
+  assert.equal(repeated, 97411);
+  assert.equal(linkedWords.filter(value => !value).length, 25);
+  assert.deepEqual([...bookHubs], archive.documents.map(document => document.relations));
 });

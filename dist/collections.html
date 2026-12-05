@@ -38,7 +38,8 @@
       <div class="panel-head collection-display-head">
         <div><h2 id="collection-graph-heading">Ordered relations</h2><p id="collection-scope" class="status"></p></div>
         <div class="pattern-layout" id="collection-layout-control"><label for="collection-layout">Layout</label><select id="collection-layout"><option value="force">Clusters</option><option value="rings">Rings</option><option value="layers">Layers</option><option value="grid">Grid</option></select></div>
-        <div class="pattern-layout" id="collection-bridge-control" hidden><label for="collection-bridge">Connect by</label><select id="collection-bridge"><option value="relation">Selected relation</option><option value="query">Search word or phrase</option></select></div>
+        <div class="pattern-layout" id="collection-document-control" hidden><label id="collection-document-label" for="collection-document">Plane</label><select id="collection-document"><option value="">All documents</option></select></div>
+        <div class="pattern-layout" id="collection-bridge-control" hidden><label id="collection-bridge-label" for="collection-bridge">Highlight by</label><select id="collection-bridge"><option value="relation">Selected relation</option><option value="query">Search word or phrase</option></select></div>
       </div>
       <div id="collection-full-view" hidden>
         <div class="graph-frame full-collection-frame">
@@ -78,21 +79,31 @@
           <button id="planes-spin" type="button">Auto rotate</button>
           <button id="planes-spatial" type="button">3D view</button><button id="planes-front" type="button">Front</button>
           <button id="planes-in" type="button" aria-label="Zoom in">+</button><button id="planes-out" type="button" aria-label="Zoom out">−</button><button id="planes-fit" type="button">Fit</button>
-          <label for="collection-document">Plane</label><select id="collection-document" aria-label="Focus a document plane"><option value="">All documents</option></select>
         </div>
         <p id="planes-help" class="graph-help">Drag to rotate. The line links documents that contain the same word or sequence.</p>
       </div>
       <details class="layout-controls" data-layout-controls><summary>Layout settings</summary>
-        <div class="full-density" id="full-density" hidden><label for="full-opacity">Line visibility</label><input id="full-opacity" type="range" min="20" max="100" value="90"></div>
+        <div class="full-density" id="full-bridges" hidden><label for="full-bridge-opacity">Shared relation links</label><input id="full-bridge-opacity" type="range" min="0" max="100" value="70"></div>
+        <div class="graph-extra-tools canvas-tools" id="full-extra-tools" role="group" aria-label="Additional graph controls" hidden>
+          <button id="full-collection-orbit" type="button" aria-pressed="true">Drag to orbit</button>
+          <button id="full-collection-left" type="button" aria-label="Rotate left">↶</button><button id="full-collection-right" type="button" aria-label="Rotate right">↷</button>
+          <button id="full-collection-top" type="button">Top</button><button id="full-collection-side" type="button">Side</button><button id="full-collection-frame" type="button">Frame selection</button>
+        </div>
         <div class="graph-extra-tools canvas-tools" id="collection-extra-tools" role="group" aria-label="Additional graph controls">
           <button id="collection-orbit" type="button" aria-pressed="true" disabled>Drag to orbit</button>
           <button id="collection-left" type="button" aria-label="Rotate left" disabled>↶</button><button id="collection-right" type="button" aria-label="Rotate right" disabled>↷</button>
+          <button id="collection-top" type="button" disabled>Top</button><button id="collection-side" type="button" disabled>Side</button>
           <button id="collection-frame" type="button" disabled>Frame selection</button>
+        </div>
+        <div class="graph-extra-tools canvas-tools" id="planes-extra-tools" role="group" aria-label="Additional graph controls" hidden>
+          <button id="planes-orbit" type="button" aria-pressed="true">Drag to orbit</button>
+          <button id="planes-left" type="button" aria-label="Rotate left">↶</button><button id="planes-right" type="button" aria-label="Rotate right">↷</button>
+          <button id="planes-top" type="button">Top</button><button id="planes-side" type="button">Side</button><button id="planes-frame" type="button">Frame selection</button>
         </div>
       </details>
     </section>
     <section class="panel collection-results" aria-labelledby="collection-results-heading">
-      <div class="panel-head"><div><h2 id="collection-results-heading">Connections</h2><p id="collection-results-status" class="status" role="status"></p></div></div>
+      <div class="panel-head"><div><h2 id="collection-results-heading">Connections</h2><p id="collection-results-status" class="status" role="status"></p></div><button id="collection-clear" type="button" disabled>Clear selection</button></div>
       <form id="collection-search" class="collection-search">
         <label for="collection-query">Word or phrase</label>
         <input id="collection-query" type="search" autocomplete="off" spellcheck="false" placeholder="in the beginning">

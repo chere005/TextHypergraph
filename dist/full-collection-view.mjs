@@ -1,6 +1,7 @@
 import { createFullCollectionGL, projectFullCollectionPoint } from './full-collection-gl.mjs';
 
 const angled = { yaw:.48, pitch:-.29 };
+const bookAngle = { yaw:.68, pitch:-.42 };
 const format = new Intl.NumberFormat();
 
 export function findFullRelation(indices, arities, members) {
@@ -16,24 +17,53 @@ export function findFullRelation(indices, arities, members) {
   return null;
 }
 
-export function createFullCollectionView({ canvas, overlay, status, tooltip, spin, onTrace, onScope }) {
+export function findBookRelation(data, members) {
+  if (members.length < 2) return null;
+  const { indices, arities, nodes, relationCopies } = data;
+  let offset = 0;
+  for (let relation = 0; relation < relationCopies.length - 1; relation++) {
+    const start = relationCopies[relation];
+    const copies = relationCopies[relation + 1] - start;
+    const arity = arities[start];
+    const stride = arity * 2;
+    const end = offset + stride * copies;
+    if (arity === members.length && members.every((member, index) => nodes[indices[offset + index * 2 + 1]][3] === member)) {
+      const hubs = new Uint32Array(copies);
+      const bridges = new Uint32Array(Math.max(0, copies - 1) * 2);
+      for (let copy = 0; copy < copies; copy++) {
+        hubs[copy] = indices[offset + copy * stride];
+        if (copy) bridges.set([hubs[copy - 1], hubs[copy]], (copy - 1) * 2);
+      }
+      return { hubs, indices:indices.slice(offset, end), bridges };
+    }
+    offset = end;
+  }
+  return null;
+}
+
+export function createFullCollectionView({ canvas, overlay, status, tooltip, spin, orbit, onTrace, onBook, onClear, onScope }) {
   const ink = overlay.getContext('2d');
   const dark = matchMedia('(prefers-color-scheme: dark)');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const camera = { ...angled, width:0, height:0, dpr:1, panX:0, panY:0, scale:1, dark:dark.matches, opacity:.9 };
+  const camera = { ...angled, width:0, height:0, dpr:1, panX:0, panY:0, scale:1, dark:dark.matches, opacity:.9, bridgeOpacity:.7 };
   let active = false;
   let onscreen = true;
   let spinning = !reducedMotion.matches;
+  let speed = .5;
+  let orbitEnabled = true;
   let frame = 0;
   let dirty = false;
   let lastDraw = -Infinity;
-  let worker, renderer, data, gesture, highlighted, selected, selectedWord;
+  let worker, renderer, data, gesture, highlighted, selected, selectedWord, selectedBook;
   let layout = 'rings';
+  let mode = 'whole';
   let settings = {};
   let request = 0;
   let requested;
   let radius = 1;
   let annotated = [];
+  let bookLabels = [];
+  let matchedBooks = [];
   let focus = -1;
   let words = new Map();
 
@@ -58,14 +88,53 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
     return projectFullCollectionPoint(data.positions[start], data.positions[start + 1], data.positions[start + 2], camera);
   }
 
+  function planeCorners({ bounds:[minX, minY, maxX, maxY], z }) {
+    return [[minX,minY], [maxX,minY], [maxX,maxY], [minX,maxY]]
+      .map(([x,y]) => projectFullCollectionPoint(x, y, z, camera));
+  }
+
+  function paintPlanes() {
+    bookLabels = [];
+    if (!data.planes) return;
+    const { width, height } = camera;
+    const shown = new Set([0, Math.floor(data.planes.length / 3), Math.floor(data.planes.length * 2 / 3), data.planes.length - 1]);
+    if (selectedBook !== undefined) shown.add(selectedBook);
+    for (const [index, plane] of data.planes.entries()) {
+      const corners = planeCorners(plane);
+      const focused = index === selectedBook;
+      const matched = matchedBooks[index] > 0;
+      ink.strokeStyle = focused ? (camera.dark ? '#ffc978' : '#934813')
+        : matched ? (camera.dark ? 'rgba(125,233,222,.72)' : 'rgba(16,111,100,.65)')
+          : (camera.dark ? 'rgba(163,180,227,.30)' : 'rgba(43,67,113,.20)');
+      ink.lineWidth = focused ? 1.8 : matched ? 1.05 : .55;
+      ink.beginPath();
+      ink.moveTo(corners[0][0], corners[0][1]);
+      for (const [x,y] of corners.slice(1)) ink.lineTo(x,y);
+      ink.closePath();
+      ink.stroke();
+      if (!shown.has(index)) continue;
+      const [x,y] = corners.reduce((right, point) => point[0] > right[0] ? point : right);
+      const label = plane.title;
+      const labelWidth = ink.measureText(label).width + 10;
+      const start = Math.min(Math.max(4, x + 5), width - labelWidth - 4);
+      if (y < 10 || y > height - 10 || (!focused && bookLabels.some(box => Math.abs(box.y - y) < 18))) continue;
+      bookLabels.push({ index, left:start, right:start + labelWidth, y });
+      ink.fillStyle = camera.dark ? '#18243b' : '#edf2fc';
+      ink.fillRect(start, y - 8, labelWidth, 16);
+      ink.fillStyle = camera.dark ? (focused ? '#ffc978' : '#c1cee7') : (focused ? '#783f15' : '#354a74');
+      ink.fillText(label, start + 5, y);
+    }
+  }
+
   function paintLabels() {
     const { width, height, dpr } = camera;
     ink.setTransform(dpr, 0, 0, dpr, 0, 0);
     ink.clearRect(0, 0, width, height);
     ink.font = '600 12px ui-monospace, monospace';
     ink.textBaseline = 'middle';
+    paintPlanes();
     annotated = [];
-    const top = Math.min(12, data.nodes.length);
+    const top = Math.min(data.planes ? 5 : 12, data.nodes.length);
     const candidates = [...new Set([focus, ...Array.from({ length:top }, (_, index) => index)])].filter(index => index >= 0);
     for (const index of candidates) {
       const [x, y] = projection(index);
@@ -86,25 +155,28 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
 
   function schedule() {
     dirty = true;
-    if (!frame && active && onscreen && data && !document.hidden) frame = requestAnimationFrame(draw);
+    if (!frame && active && onscreen && data && Boolean(data.planes) === (mode === 'books') && !document.hidden) frame = requestAnimationFrame(draw);
   }
 
   function draw(time) {
     frame = 0;
-    if (!active || !onscreen || !data || document.hidden) return;
+    if (!active || !onscreen || !data || Boolean(data.planes) !== (mode === 'books') || document.hidden) return;
     const elapsed = time - lastDraw;
-    if ((dirty || spinning) && elapsed >= (gesture ? 65 : 100)) {
-      if (spinning) camera.yaw += Math.min(elapsed, 150) * .00023;
+    const rotating = spinning && speed > 0;
+    if ((dirty || rotating) && elapsed >= (gesture ? 65 : 100)) {
+      if (rotating) camera.yaw += Math.min(elapsed, 150) * .00046 * speed;
       const painted = renderer.render({ ...camera, focus, highlighted });
       if (painted !== false) {
         paintLabels();
         canvas.dataset.renderedEdges = String(data.edges);
         canvas.dataset.renderedIncidences = String(data.incidences);
+        canvas.dataset.renderedHubs = String(data.hubs ?? data.edges);
+        canvas.dataset.renderedBridges = String(data.bridgeCount ?? 0);
       }
       lastDraw = time;
       dirty = painted === false;
     }
-    if (dirty || spinning) frame = requestAnimationFrame(draw);
+    if (dirty || rotating) frame = requestAnimationFrame(draw);
   }
 
   function fit() {
@@ -130,8 +202,13 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
   function applySelection() {
     if (!data) return;
     const ids = selected?.map(word => words.get(word));
-    highlighted = ids?.every(Number.isInteger) ? findFullRelation(data.indices, data.arities, ids) : null;
-    focus = words.get(selectedWord) ?? -1;
+    focus = -1;
+    if (data.planes) {
+      const originals = ids?.map(id => data.nodes[id]?.[3]);
+      highlighted = originals?.every(Number.isInteger) ? findBookRelation(data, originals) : null;
+      if (selectedWord) focus = data.nodes.findIndex(([word,,book]) => word === selectedWord && book === selectedBook);
+    } else highlighted = ids?.every(Number.isInteger) ? findFullRelation(data.indices, data.arities, ids) : null;
+    if (focus < 0) focus = words.get(selectedWord) ?? -1;
     schedule();
   }
 
@@ -143,7 +220,7 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
       return;
     }
     if (next.action !== 'geometry') return;
-    const first = !data;
+    const first = !data || Boolean(data.planes) !== Boolean(next.planes);
     const previousRadius = radius;
     let extent = 0;
     for (let index = 0; index < next.positions.length; index += 3) {
@@ -161,6 +238,7 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
       return;
     }
     data = next;
+    canvas.style.visibility = '';
     words = new Map(next.nodes.map(([word], index) => [word, index]));
     applySelection();
     spin.disabled = false;
@@ -173,11 +251,11 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
 
   function build() {
     if (!active) return;
-    const key = JSON.stringify([layout, settings]);
+    const key = JSON.stringify([mode, layout, settings]);
     if (key === requested) return;
     if (!renderer) renderer = createFullCollectionGL(canvas);
     if (!renderer) {
-      message('WebGL 2 is unavailable. Relation detail and book planes are available.', true);
+      message('The complete graph requires WebGL 2. Open Relation detail to explore the data.', true);
       return;
     }
     if (!worker) {
@@ -192,7 +270,7 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
     }
     requested = key;
     message(data ? 'Arranging the complete graph…' : 'Loading every relation…');
-    worker.postMessage({ action:'build', id:++request, layout, settings });
+    worker.postMessage({ action:'build', id:++request, layout, settings, mode });
   }
 
   function zoom(factor, x = camera.width / 2, y = camera.height / 2) {
@@ -227,20 +305,45 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
 
   function rotate(dx, dy) {
     camera.yaw += dx;
-    camera.pitch = Math.max(-1.45, Math.min(1.45, camera.pitch + dy));
+    camera.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.pitch + dy));
+    schedule();
+  }
+
+  function orient(pose) {
+    pause();
+    Object.assign(camera, pose);
+    schedule();
+  }
+
+  function frameSelection() {
+    if (!data) return;
+    pause();
+    const plane = data.planes?.[selectedBook];
+    const points = plane ? planeCorners(plane) : Array.from(highlighted?.hubs ?? [], projection);
+    if (focus >= 0 && !plane) points.push(projection(focus));
+    if (!points.length) return;
+    const xs = points.map(point => point[0]);
+    const ys = points.map(point => point[1]);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const x = (minX + maxX) / 2;
+    const y = (minY + maxY) / 2;
+    const factor = Math.min(3.8, camera.width * .72 / Math.max(28, maxX - minX), camera.height * .72 / Math.max(28, maxY - minY));
+    zoom(factor, x, y);
+    camera.panX += camera.width / 2 - x;
+    camera.panY += camera.height / 2 - y;
     schedule();
   }
 
   let lastHover = 0;
   overlay.addEventListener('pointerdown', event => {
-    if (!data || event.button !== 0) return;
+    if (!data || Boolean(data.planes) !== (mode === 'books') || event.button !== 0) return;
     pause();
     tooltip.hidden = true;
-    gesture = { id:event.pointerId, x:event.clientX, y:event.clientY, distance:0, pan:event.shiftKey };
+    gesture = { id:event.pointerId, x:event.clientX, y:event.clientY, distance:0, pan:event.shiftKey === orbitEnabled };
     overlay.setPointerCapture(event.pointerId);
   });
   overlay.addEventListener('pointermove', event => {
-    if (!data) return;
+    if (!data || Boolean(data.planes) !== (mode === 'books')) return;
     if (gesture?.id === event.pointerId) {
       const dx = event.clientX - gesture.x;
       const dy = event.clientY - gesture.y;
@@ -266,8 +369,14 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
   overlay.addEventListener('pointerup', event => {
     if (gesture?.id !== event.pointerId) return;
     if (gesture.distance < 4) {
-      const index = nearest(...coordinates(event));
-      if (index >= 0) onTrace(data.nodes[index][0]);
+      const [x,y] = coordinates(event);
+      const label = bookLabels.find(box => x >= box.left && x <= box.right && Math.abs(y - box.y) < 9);
+      if (label) onBook(label.index);
+      else {
+        const index = nearest(x,y);
+        if (index >= 0) onTrace(data.nodes[index][0]);
+        else onClear();
+      }
     }
     gesture = undefined;
   });
@@ -280,13 +389,14 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
     zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15, ...coordinates(event));
   }, { passive:false });
   overlay.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { onClear(); return; }
     if (!data) return;
     const arrows = { ArrowLeft:[-.16,0], ArrowRight:[.16,0], ArrowUp:[0,-.16], ArrowDown:[0,.16] };
     const direction = arrows[event.key];
     if (!direction && !['+', '=', '-', 'Home'].includes(event.key)) return;
     event.preventDefault();
     pause();
-    if (direction && event.shiftKey) { camera.panX += direction[0]*160; camera.panY += direction[1]*160; schedule(); }
+    if (direction && event.shiftKey === orbitEnabled) { camera.panX += direction[0]*160; camera.panY += direction[1]*160; schedule(); }
     else if (direction) rotate(...direction);
     else if (event.key === 'Home') fit();
     else zoom(event.key === '-' ? 1 / 1.3 : 1.3);
@@ -294,6 +404,11 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
   spin.disabled = true;
   spinLabel();
   spin.addEventListener('click', () => { spinning = !spinning; spinLabel(); schedule(); });
+  orbit.addEventListener('click', () => {
+    orbitEnabled = !orbitEnabled;
+    orbit.textContent = orbitEnabled ? 'Drag to orbit' : 'Drag to pan';
+    orbit.setAttribute('aria-pressed', String(orbitEnabled));
+  });
   dark.addEventListener('change', () => { camera.dark = dark.matches; schedule(); });
   reducedMotion.addEventListener('change', () => { if (reducedMotion.matches) pause(); });
   document.addEventListener('visibilitychange', schedule);
@@ -301,10 +416,23 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
   new IntersectionObserver(([entry]) => { onscreen = entry.isIntersecting; if (onscreen) schedule(); }).observe(overlay);
 
   return {
-    fit, zoom, pause,
+    fit, zoom, pause, frameSelection,
+    rotate(dx, dy) { pause(); rotate(dx,dy); },
     setActive(value) { active = value; if (value) { resize(); build(); schedule(); } },
+    setMode(next) {
+      if (mode === next) return;
+      mode = next;
+      Object.assign(camera, mode === 'books' ? bookAngle : angled);
+      canvas.style.visibility = 'hidden';
+      ink.clearRect(0, 0, camera.width, camera.height);
+      for (const count of ['renderedEdges', 'renderedIncidences', 'renderedHubs', 'renderedBridges']) delete canvas.dataset[count];
+      build();
+    },
     setLayout(preset, values) { layout = preset; settings = values; build(); },
-    setOpacity(value) { camera.opacity = value; schedule(); },
+    setViewSettings({ line, speed:rotationSpeed, points }) { camera.opacity = line; camera.pointScale = points; speed = rotationSpeed; schedule(); },
+    setBridgeOpacity(value) { camera.bridgeOpacity = value; schedule(); },
+    setMatchedBooks(counts) { matchedBooks = counts; schedule(); },
+    selectBook(index) { selectedBook = index; applySelection(); },
     select(members, word) { selected = members; selectedWord = word; applySelection(); },
     discard() {
       request++;
@@ -313,10 +441,11 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
       worker = renderer = data = requested = undefined;
       radius = 1;
       spin.disabled = true;
-      delete canvas.dataset.renderedEdges;
-      delete canvas.dataset.renderedIncidences;
+      for (const count of ['renderedEdges', 'renderedIncidences', 'renderedHubs', 'renderedBridges']) delete canvas.dataset[count];
     },
-    front() { pause(); Object.assign(camera, { yaw:0, pitch:0 }); schedule(); },
-    spatialView() { pause(); Object.assign(camera, angled); schedule(); },
+    front() { orient({ yaw:0, pitch:0 }); },
+    spatialView() { orient(mode === 'books' ? bookAngle : angled); },
+    top() { orient({ yaw:0, pitch:-Math.PI / 2 }); },
+    side() { orient({ yaw:Math.PI / 2, pitch:0 }); },
   };
 }
