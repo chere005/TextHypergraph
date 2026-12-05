@@ -1,7 +1,7 @@
 import { buildGraph, searchCV, cvPattern, walkGraph } from './engine.mjs';
 import { createNetwork } from './network.mjs';
 import { mountLayoutControls } from './layout-controls.mjs';
-import { fillCorpusPicker, readCorpusCatalog } from './corpora.mjs';
+import { corpusDataPath, fillCorpusPicker, readCorpusCatalog } from './corpora.mjs';
 import { cvPresets, syntaxPresets } from './presets.mjs';
 import { corpusCountCell, corpusLink, facsimileLink, patternSourceKey, readPatternSource, sourceLink } from './source-links.mjs';
 
@@ -184,8 +184,8 @@ async function loadSample(id, navigate = false) {
   status(buildStatus, 'Loading sample…');
   try {
     const [response, locations] = await Promise.all([
-      fetch('./data/' + encodeURIComponent(sample.file)),
-      sample.segments ? lookupJSON('./data/' + encodeURIComponent(sample.segments)) : undefined,
+      fetch(corpusDataPath(sample.file)),
+      sample.segments ? lookupJSON(corpusDataPath(sample.segments)) : undefined,
     ]);
     if (!response.ok) throw new Error('Could not load this sample.');
     const text = await response.text();

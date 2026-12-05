@@ -2,13 +2,14 @@ import { buildGraph } from './engine.mjs';
 import { buildConsonantHypergraph } from './consonant-hypergraphs.mjs';
 import { buildSyntaxHypergraph } from './syntax-hypergraphs.mjs';
 import { parseSyntax } from './syntax.mjs';
+import { corpusDataPath } from './corpora.mjs';
 
 let corpus;
 let graph;
 let parsed;
 
 async function readData(file, json = false) {
-  const response = await fetch('./data/' + encodeURIComponent(file));
+  const response = await fetch(corpusDataPath(file));
   if (!response.ok) throw new Error('Could not load the corpus.');
   return json ? response.json() : response.text();
 }

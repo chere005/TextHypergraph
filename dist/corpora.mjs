@@ -1,3 +1,7 @@
+export function corpusDataPath(file) {
+  return './data/' + file.split('/').map(encodeURIComponent).join('/');
+}
+
 async function readManifest(name) {
   const response = await fetch('./data/' + name + '.json');
   if (!response.ok) throw new Error('Could not load the corpus catalog.');

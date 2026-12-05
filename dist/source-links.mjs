@@ -11,7 +11,9 @@ export function facsimileLink({ folio, locus, position }) {
   const args = { folio, locus };
   if (position) args.position = position;
   const label = position ? `${locus} · word ${position}` : locus;
-  return sourceLink(label, 'http://127.0.0.1:8769/facsimiles?' + new URLSearchParams(args));
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const viewer = local ? 'http://127.0.0.1:8769' : '/voynich';
+  return sourceLink(label, viewer + '/facsimiles?' + new URLSearchParams(args));
 }
 
 export const patternSourceKey = 'text-hypergraph-pattern-source';

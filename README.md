@@ -2,6 +2,8 @@
 
 A browser-local tool for turning English, Japanese, and Voynich EVA text into ordered hypergraphs, tracing adjacent words, and exploring spelling patterns and English syntax.
 
+[Open the hosted demo](https://seancheren.com/text/).
+
 ## Analysis
 
 - Graphs preserve order, repeated words, and source offsets. The default counts every two- through five-word window within a sentence. Identical sequences share a relation.
@@ -34,3 +36,5 @@ python3 tools/serve.py
 ```
 
 The static site has no runtime APIs. The bundled English tagger is licensed under the MIT license. [Compromise](https://github.com/spencermountain/compromise)
+
+`tools/deploy-nfs.sh` deploys the committed `dist/` tree to the hosted demo.
