@@ -78,6 +78,11 @@ test('packed geometry preserves all ordered members, including repeated word pos
   assert.ok(geometry.indices instanceof Uint32Array);
   assert.ok(geometry.arities instanceof Uint8Array);
   assert.notEqual(geometry.arities.buffer, archive.arities.buffer);
+  assert.deepEqual([...archive.relationCounts], [9, 4, 2, 2, 1, 1]);
+  assert.equal(geometry.frequencies.length, 12);
+  assert.equal(geometry.frequencies[0], 255);
+  assert(geometry.frequencies[0] > geometry.frequencies[1]);
+  assert.deepEqual([...geometry.frequencies.slice(6)], [255, 161, 80, 80, 0, 0]);
 });
 
 test('all layout presets keep separate hubs, appropriate depth, and stable ordered indices', async () => {
@@ -139,6 +144,7 @@ test('worker transfers all buffers and reuses its inflated archive across layout
     assert.deepEqual(outbox.map(entry => [entry.action, entry.id]), [['geometry', 2], ['geometry', 3]]);
     assert.deepEqual(outbox[0].indices, outbox[1].indices);
     assert.deepEqual(outbox[0].arities, outbox[1].arities);
+    assert.deepEqual(outbox[0].frequencies, outbox[1].frequencies);
     assert.notDeepEqual(outbox[0].positions, outbox[1].positions);
     await self.onmessage({ data: { action: 'build', id: 4, layout: 'layers', mode: 'books' } });
     await self.onmessage({ data: { action: 'build', id: 5, layout: 'grid', mode: 'books' } });
@@ -168,6 +174,8 @@ test('book geometry uses exact local words, planar copies, and ordered bridges',
   assert.deepEqual([...view.arities], [2, 2, 2, 3, 3]);
   assert.deepEqual([...view.relationCopies], [0, 2, 3, 5]);
   assert.deepEqual([...view.hubBooks], [0, 1, 0, 1, 2]);
+  assert.deepEqual([...archive.bookHubCounts], [2, 1, 1, 1, 1]);
+  assert.deepEqual([...view.frequencies], [161, 255, 0, 0, 161, 0, 161, 0, 0, 255, 0, 0, 0, 0]);
   assert.deepEqual([...view.indices], [9, 0, 9, 1, 10, 3, 10, 4, 11, 1, 11, 1, 12, 4, 12, 5, 12, 4, 13, 6, 13, 7, 13, 6]);
   assert.deepEqual([...view.bridges], [9, 10, 12, 13]);
   assert.deepEqual(view.planes.map(({ title, group }) => [title, group]), [

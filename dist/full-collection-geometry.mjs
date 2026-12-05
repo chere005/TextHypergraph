@@ -1,3 +1,5 @@
+import { packGraphFrequencies } from './occurrence-size.mjs';
+
 const maxArity = 5;
 const extent = 1000;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
@@ -30,7 +32,9 @@ function allocateArchive(header) {
     edges,
     documents,
     relationCopies: new Uint32Array(documents.length ? edges + 1 : 0),
+    relationCounts: new Uint32Array(edges),
     hubBooks: new Uint8Array(copies),
+    bookHubCounts: new Uint32Array(copies),
     bookSpokes: 0,
     members: new WordId(edges * maxArity),
     arities: new Uint8Array(edges),
@@ -60,9 +64,10 @@ export async function readCollectionGeometry(body) {
     if (!Array.isArray(row)) throw new Error('Invalid relation in collection archive.');
     const [ids, count, books] = row;
     if (!Array.isArray(ids) || ids.length < 2 || ids.length > maxArity
-        || relation >= archive.edges || !Number.isSafeInteger(count) || count < 1) {
+        || relation >= archive.edges || !Number.isSafeInteger(count) || count < 1 || count > 0xffffffff) {
       throw new Error('Invalid relation in collection archive.');
     }
+    archive.relationCounts[relation] = count;
     archive.arities[relation++] = ids.length;
     archive.arityCounts[ids.length]++;
     for (const id of ids) {
@@ -94,9 +99,10 @@ export async function readCollectionGeometry(body) {
         const book = entry?.[0];
         const bookCount = entry?.[1];
         if (!Number.isInteger(book) || book <= previous || book >= archive.documents.length
-            || !Number.isSafeInteger(bookCount) || bookCount < 1) {
+            || !Number.isSafeInteger(bookCount) || bookCount < 1 || bookCount > count) {
           throw new Error('Invalid relation book entry in collection archive.');
         }
+        archive.bookHubCounts[copy] = bookCount;
         archive.hubBooks[copy++] = book;
         perBookRelations[book]++;
         previous = book;
@@ -341,5 +347,6 @@ export function buildCollectionGeometry(archive, layout = 'force', settings) {
       indices[member * 2 + 1] = members[member];
     }
   }
-  return { nodes, positions, indices, arities: arities.slice(), edges, incidences: members.length };
+  const frequencies = packGraphFrequencies(nodes, archive.relationCounts);
+  return { nodes, positions, indices, frequencies, arities: arities.slice(), edges, incidences: members.length };
 }

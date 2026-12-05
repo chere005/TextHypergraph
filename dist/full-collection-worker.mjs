@@ -43,7 +43,7 @@ self.onmessage = async ({ data }) => {
       geometry = buildCollectionGeometry(archive, layout, settings);
     }
 
-    const transfers = [geometry.positions.buffer, geometry.indices.buffer, geometry.arities.buffer];
+    const transfers = [geometry.positions.buffer, geometry.indices.buffer, geometry.arities.buffer, geometry.frequencies.buffer];
     if (mode === 'books') transfers.push(geometry.bridges.buffer, geometry.relationCopies.buffer, geometry.hubBooks.buffer);
     self.postMessage({ action: 'geometry', id, ...geometry }, transfers);
   } catch (error) {

@@ -280,8 +280,8 @@ function setView(next) {
   const heading = { full:'Complete Bible hypergraph', detail:'Ordered relations', planes:isBible ? 'Complete Bible by book' : 'Document planes' };
   $('collection-graph-heading').textContent = heading[view];
   $('full-collection-help').textContent = layered
-    ? 'Each plane contains its book’s hypergraph. Violet links connect shared relations between books.'
-    : 'Each ordered relation has a hub and a spoke for each word position. Drag to rotate or select a word to trace it.';
+    ? 'Each plane is a book. Violet links join shared sequences. Bigger nodes occur more often.'
+    : 'Each relation has a hub and a spoke for each word position. Bigger nodes occur more often.';
   full.setActive(false);
   full.setMode(layered ? 'books' : 'whole');
   full.setActive(large && Boolean(corpus));

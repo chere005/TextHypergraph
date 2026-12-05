@@ -1,4 +1,4 @@
-import { createFullCollectionGL, projectFullCollectionPoint } from './full-collection-gl.mjs';
+import { createFullCollectionGL, fullCollectionWordRadius, projectFullCollectionPoint } from './full-collection-gl.mjs';
 
 const angled = { yaw:.48, pitch:-.29 };
 const bookAngle = { yaw:.68, pitch:-.42 };
@@ -294,10 +294,12 @@ export function createFullCollectionView({ canvas, overlay, status, tooltip, spi
     const label = annotated.find(box => x >= box.left && x <= box.right && Math.abs(y - box.y) < 10);
     if (label) return label.index;
     let found = -1;
-    let distance = 64;
+    let distance = 1;
+    const zoom = camera.scale / (Math.min(camera.width, camera.height) * .43);
     for (let index = 0; index < data.nodes.length; index++) {
       const [a, b] = projection(index);
-      const squared = (a - x) ** 2 + (b - y) ** 2;
+      const radius = Math.max(8, fullCollectionWordRadius(zoom, camera.pointScale ?? 1, data.frequencies[index] / 255) + 3);
+      const squared = ((a - x) ** 2 + (b - y) ** 2) / radius ** 2;
       if (squared < distance) { distance = squared; found = index; }
     }
     return found;

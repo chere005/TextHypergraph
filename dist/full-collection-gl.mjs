@@ -1,4 +1,5 @@
 const viewDistance = 4.5;
+const wordFrequencyScale = 2.6;
 const darkColors = {
   wires: [0.58, 0.69, 0.91], bridges: [0.96, 0.55, 0.78], hubs: [0.88, 0.67, 0.42], words: [0.54, 0.86, 0.95],
   selected: [1, 0.81, 0.42], selectedBridges: [1, 0.62, 0.86],
@@ -25,14 +26,24 @@ export function projectFullCollectionPoint(x, y, z, camera) {
   return [rx * scale + view.x, ry * scale + view.y, depth];
 }
 
+function wordPointSize(zoom, dpr) {
+  return Math.max(1.5, dpr * Math.min(4.5, 1.3 + zoom * 0.48));
+}
+
+export function fullCollectionWordRadius(zoom, pointScale, frequency) {
+  return wordPointSize(zoom, 1) * pointScale * (1 + wordFrequencyScale * frequency) / 2;
+}
+
 const geometryVertex = `#version 300 es
   precision highp float;
   layout(location = 0) in vec3 position;
+  layout(location = 1) in float frequency;
   uniform vec2 yaw;
   uniform vec2 pitch;
   uniform vec3 camera;
   uniform vec2 viewport;
   uniform float size;
+  uniform float frequencyScale;
   out float depth;
 
   void main() {
@@ -44,7 +55,7 @@ const geometryVertex = `#version 300 es
     vec2 screen = vec2(rx, ry) * scale + camera.xy;
     vec2 clip = screen / viewport * 2.0 - 1.0;
     gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-    gl_PointSize = size;
+    gl_PointSize = size * (1.0 + frequencyScale * frequency);
   }`;
 
 const geometryFragment = `#version 300 es
@@ -124,19 +135,20 @@ function makeResources(gl) {
   const program = makeProgram(gl, geometryVertex, geometryFragment);
   const array = gl.createVertexArray();
   const vertices = gl.createBuffer();
+  const frequencies = gl.createBuffer();
   const indices = gl.createBuffer();
   const bridges = gl.createBuffer();
   const selectedIndices = gl.createBuffer();
   const selectedHubs = gl.createBuffer();
   const selectedBridges = gl.createBuffer();
-  const buffers = { vertices, indices, bridges, selectedIndices, selectedHubs, selectedBridges };
+  const buffers = { vertices, frequencies, indices, bridges, selectedIndices, selectedHubs, selectedBridges };
   if (!(program && array && Object.values(buffers).every(Boolean))) {
     if (program) gl.deleteProgram(program);
     if (array) gl.deleteVertexArray(array);
     for (const buffer of Object.values(buffers)) if (buffer) gl.deleteBuffer(buffer);
     return null;
   }
-  const uniforms = locations(gl, program, ['yaw', 'pitch', 'camera', 'viewport', 'size', 'paint', 'style']);
+  const uniforms = locations(gl, program, ['yaw', 'pitch', 'camera', 'viewport', 'size', 'frequencyScale', 'paint', 'style']);
   const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const floatTarget = gl.getExtension('EXT_color_buffer_float');
   const composite = floatTarget ? makeProgram(gl, compositeVertex, compositeFragment) : null;
@@ -145,6 +157,9 @@ function makeResources(gl) {
   gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, frequencies);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 1, gl.UNSIGNED_BYTE, true, 0, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
   gl.bindVertexArray(null);
   gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -194,10 +209,11 @@ function densityTarget(gl, resources, width, height, twoLayers) {
 
 function geometryValid(geometry) {
   if (!geometry) return false;
-  const { positions, indices, bridges, nodes } = geometry;
+  const { positions, indices, bridges, nodes, frequencies } = geometry;
   return positions instanceof Float32Array && positions.length % 3 === 0 &&
     indices instanceof Uint32Array && indices.length % 2 === 0 &&
     (bridges === undefined || (bridges instanceof Uint32Array && bridges.length % 2 === 0)) &&
+    (frequencies === undefined || (frequencies instanceof Uint8Array && frequencies.length === positions.length / 3)) &&
     Array.isArray(nodes) && nodes.length <= positions.length / 3;
 }
 
@@ -206,6 +222,8 @@ function loadGeometry(gl, resources, geometry) {
   gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.vertices);
   gl.bufferData(gl.ARRAY_BUFFER, geometry.positions, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.frequencies);
+  gl.bufferData(gl.ARRAY_BUFFER, geometry.frequencies ?? new Uint8Array(geometry.positions.length / 3), gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geometry.indices, gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.bridges);
@@ -220,9 +238,10 @@ function alphaBlend(gl) {
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 }
 
-function pass(gl, uniforms, style, rgb, opacity, size = 1) {
+function pass(gl, uniforms, style, rgb, opacity, size = 1, frequencyScale = 0) {
   gl.uniform1i(uniforms.style, style);
   gl.uniform1f(uniforms.size, size);
+  gl.uniform1f(uniforms.frequencyScale, frequencyScale);
   gl.uniform4f(uniforms.paint, rgb[0], rgb[1], rgb[2], opacity);
 }
 
@@ -335,10 +354,11 @@ export function createFullCollectionGL(canvas) {
     const wordCount = geometry.nodes.length;
     const pointScale = options.pointScale ?? 1;
     if (options.hubs !== false) {
-      pass(gl, uniforms, 1, colors.hubs, 0.12 / complexity, pointScale * Math.max(1.4, dpr * Math.min(2.5, 1 + zoom * 0.23)));
+      const size = pointScale * Math.max(1.4, dpr * Math.min(2.5, 1 + zoom * 0.23));
+      pass(gl, uniforms, 1, colors.hubs, 0.12 / complexity, size, 1.7);
       gl.drawArrays(gl.POINTS, wordCount, vertexCount - wordCount);
     }
-    pass(gl, uniforms, 1, colors.words, 0.66 / Math.sqrt(complexity), pointScale * Math.max(1.5, dpr * Math.min(4.5, 1.3 + zoom * 0.48)));
+    pass(gl, uniforms, 1, colors.words, 0.66 / Math.sqrt(complexity), pointScale * wordPointSize(zoom, dpr), wordFrequencyScale);
     gl.drawArrays(gl.POINTS, 0, wordCount);
 
     const highlighted = options.highlighted;

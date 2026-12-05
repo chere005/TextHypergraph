@@ -1,4 +1,5 @@
 import { orbitDistance } from './orbit-wires.mjs';
+import { occurrenceStrength } from './occurrence-size.mjs';
 
 const spatialPose = { yaw: -0.58, pitch: 0.39 };
 const frontPose = { yaw: 0, pitch: 0 };
@@ -243,8 +244,9 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, onClear, spi
     const planes = geometry();
     if (spinning && elapsed > 0) frameGeometry(planes);
     for (const face of planes) {
+      const count = counts[face.index];
       faces.push({ ...face, corners:face.corners.map(screen), marker:screen(face.marker),
-        radius:counts[face.index] ? pointScale * (3 + 5 * Math.sqrt(Math.log1p(counts[face.index]) / maximum)) : 0 });
+        radius:count ? pointScale * (3 + 5 * occurrenceStrength(count, maximum)) : 0 });
     }
     const ordered = faces.slice().sort((a, b) => a.middle.depth - b.middle.depth);
     for (const face of ordered) {
@@ -510,7 +512,7 @@ export function createDocumentPlanes({ canvas, tooltip, onDocument, onClear, spi
       docs = documents;
       counts = documents.map((_, index) => positiveCount(bookCounts[index]));
       connections = sharedDocumentLinks(counts, links);
-      maximum = counts.reduce((max, count) => Math.max(max, Math.log1p(count)), 1);
+      maximum = counts.reduce((max, count) => Math.max(max, count), 1);
       groups = new Map();
       for (const doc of docs) if (!groups.has(doc.group)) groups.set(doc.group, groups.size);
       if (changed) {

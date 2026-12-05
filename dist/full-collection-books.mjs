@@ -1,5 +1,6 @@
 import { sourceTokens } from './engine.mjs';
 import { collectionLayoutPositions } from './full-collection-geometry.mjs';
+import { packGraphFrequencies } from './occurrence-size.mjs';
 
 export async function readCollectionBookWordCounts(archive, readDocument) {
   const { documents, nodes } = archive;
@@ -116,6 +117,7 @@ export function buildCollectionBookGeometry(archive, wordCounts, layout, setting
 
   return {
     nodes, positions, indices, arities, edges, incidences: bookSpokes, hubs, bridgeCount, bridges, planes,
+    frequencies: packGraphFrequencies(nodes, archive.bookHubCounts),
     relationCopies: relationCopies.slice(), hubBooks: hubBooks.slice(),
   };
 }

@@ -1,9 +1,23 @@
 import { createOrbitWires, orbitDistance } from './orbit-wires.mjs';
+import { occurrenceStrength } from './occurrence-size.mjs';
 
 const layouts = new Set(['force', 'rings', 'layers', 'grid']);
 const defaultSettings = { spread: 0.55, depth: 0.65, pull: 0.45 };
 const spatialPose = { yaw: -Math.PI / 6, pitch: Math.PI / 9 };
 const spinSpeed = 0.07;
+const countFormat = new Intl.NumberFormat();
+
+function occurrenceRadii(words, kinds) {
+  const peaks = [1, 1];
+  for (const [index, [, count]] of words.entries()) {
+    const kind = kinds?.[index] === 1 ? 1 : 0;
+    peaks[kind] = Math.max(peaks[kind], count);
+  }
+  const [wordMin, wordRange] = kinds ? [2.8, 3.9] : words.length < 120 ? [2.4, 5.2] : [1.15, 4.2];
+  return Float32Array.from(words, ([, count], index) => kinds?.[index] === 1
+    ? 4.5 + 4.5 * occurrenceStrength(count, peaks[1])
+    : wordMin + wordRange * occurrenceStrength(count, peaks[0]));
+}
 
 export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMessage = 'No words in this text.' }) {
   const ctx = canvas.getContext('2d');
@@ -26,6 +40,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   let settings = defaultSettings;
   let lineVisibility = .9;
   let pointScale = 1;
+  let radii;
   let rotationSpeed = 1;
   let selfLinks = [];
   let trace = [];
@@ -43,6 +58,14 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
 
   function markerScale(depth) {
     return Math.max(0.72, Math.min(1.43, Math.sqrt(orbitDistance / (orbitDistance - depth))));
+  }
+
+  function densityScale() {
+    return model.nodeKinds || model.words.length < 120 ? 1 : Math.min(1, Math.sqrt(camera.scale / 0.35));
+  }
+
+  function nodeRadius(index, depth, density) {
+    return radii[index] * pointScale * markerScale(depth) * density;
   }
 
   function makePaths(curved) {
@@ -239,15 +262,14 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     const highlights = new Path2D();
     const hubs = model.nodeKinds ? new Path2D() : null;
     const activeHubs = hubs ? new Path2D() : null;
-    const radiusScale = model.words.length < 120 ? 1 : Math.min(1, Math.sqrt(camera.scale / 0.35));
-    for (const [index, [, occurrences]] of model.words.entries()) {
+    const markerDensity = densityScale();
+    for (let index = 0; index < model.words.length; index++) {
       const [x, y] = projected(index);
-      if (x < -6 || x > width + 6 || y < -6 || y > height + 6) continue;
-      const highlighted = memberSet.has(index);
       const depth = viewDepth(index);
-      const size = markerScale(depth) * pointScale;
+      const radius = nodeRadius(index, depth, markerDensity);
+      if (x < -radius || x > width + radius || y < -radius || y > height + radius) continue;
+      const highlighted = memberSet.has(index);
       if (model.nodeKinds?.[index] === 1) {
-        const radius = (highlighted ? 7 : 5.5) * size;
         const path = highlighted ? activeHubs : hubs;
         path.moveTo(x, y - radius);
         path.lineTo(x + radius, y);
@@ -255,7 +277,6 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
         path.lineTo(x - radius, y);
         path.closePath();
       } else {
-        const radius = (highlighted ? 4.5 : model.nodeKinds ? 3.4 : (model.words.length < 120 ? 2.4 : Math.min(2.8, 0.75 + 0.28 * Math.log2(1 + occurrences)) * radiusScale)) * size;
         const band = spatialView ? Math.max(0, Math.min(3, Math.floor(2 + depth / 330))) : 0;
         const path = highlighted ? highlights : dots[band];
         path.moveTo(x + radius, y);
@@ -291,7 +312,8 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
       const title = display ?? key;
       const word = hubs && title.length > 28 ? title.slice(0, 27) + '…' : title;
       const labelWidth = ctx.measureText(word).width;
-      const labelX = hubs ? Math.max(5, Math.min(x + 7, width - labelWidth - 5)) : x + 5;
+      const offset = nodeRadius(index, viewDepth(index), markerDensity) + 3;
+      const labelX = hubs ? Math.max(5, Math.min(x + offset, width - labelWidth - 5)) : x + offset;
       const left = hubs ? labelX : x;
       const right = labelX + labelWidth + 3;
       if ((!memberSet.has(index) || hubs) && labels.some(box => Math.abs(y - box.y) < 14 && left < box.right && right > box.left)) continue;
@@ -429,9 +451,10 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     canvas.dataset.orbit = String(enabled);
     orbit.toggle.setAttribute('aria-pressed', String(enabled));
     orbit.toggle.textContent = enabled ? 'Drag to orbit' : 'Drag to pan';
-    orbit.help.textContent = enabled
+    const navigation = enabled
       ? 'Drag or use the arrow keys to rotate. Hold Shift to pan. Esc clears selection.'
       : 'Drag or use the arrow keys to pan. Hold Shift to rotate. Esc clears selection.';
+    orbit.help.textContent = model?.nodeKinds ? navigation : `${navigation} Larger dots occur more often.`;
   }
 
   function updateControls() {
@@ -503,6 +526,7 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
     wire?.dispose();
     orbit.wires.hidden = true;
     model = graph;
+    radii = occurrenceRadii(model.words, model.nodeKinds);
     lookup = new Map(model.words.map(([word], index) => [word, index]));
     if (pendingOrientation) Object.assign(orientation, pendingOrientation);
     flat = positions = spatial = rotated = depths = overview = wire = pendingOrientation = fallbackWires = null;
@@ -622,16 +646,23 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   function nearest(x, y) {
     let distance = 1;
     let closestDepth = -Infinity;
+    let foundInside = false;
     let word = '';
+    const markerDensity = densityScale();
     for (let index = 0; index < model.words.length; index++) {
       const dx = positions[index * 2] * camera.scale + camera.x - x;
       const dy = positions[index * 2 + 1] * camera.scale + camera.y - y;
       const depth = viewDepth(index);
-      const radius = 11 * markerScale(depth);
-      const delta = (dx * dx + dy * dy) / (radius * radius);
-      if (delta < distance || (delta === distance && depth > closestDepth)) {
+      const radius = nodeRadius(index, depth, markerDensity);
+      const offset = model.nodeKinds?.[index] === 1 ? (Math.abs(dx) + Math.abs(dy)) ** 2 : dx * dx + dy * dy;
+      const inside = offset <= radius * radius;
+      const hitRadius = Math.max(7, radius + 3);
+      const delta = offset / (hitRadius * hitRadius);
+      if (delta > 1 || (foundInside && !inside)) continue;
+      if ((inside && !foundInside) || delta < distance || (delta === distance && depth > closestDepth)) {
         distance = delta;
         closestDepth = depth;
+        foundInside = inside;
         word = model.words[index][0];
       }
     }
@@ -641,8 +672,10 @@ export function createNetwork({ canvas, status, tooltip, onWord, orbit, emptyMes
   function showTooltip(x, y) {
     const word = nearest(x, y);
     tooltip.hidden = !word;
-    tooltip.textContent = model.words[lookup.get(word)]?.[2] ?? word;
-    tooltip.style.left = Math.min(x + 6, view.width - 100) + 'px';
+    if (!word) return;
+    const [, count, display] = model.words[lookup.get(word)];
+    tooltip.textContent = `${display ?? word} · ${countFormat.format(count)} ${count === 1 ? 'occurrence' : 'occurrences'}`;
+    tooltip.style.left = Math.max(5, Math.min(x + 6, view.width - 180)) + 'px';
     tooltip.style.top = Math.max(5, y - 30) + 'px';
   }
 
