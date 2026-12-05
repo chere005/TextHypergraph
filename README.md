@@ -35,6 +35,6 @@ node tools/run-samples.mjs
 python3 tools/serve.py
 ```
 
-The static site has no runtime APIs. The bundled English tagger is licensed under the MIT license. [Compromise](https://github.com/spencermountain/compromise)
+The static site has no runtime APIs. [Licenses and sources](dist/licenses.html) links to the full notices for the application, Compromise and its bundled dependencies, and the source editions for the sample corpora.
 
 `tools/deploy-nfs.sh` deploys the committed `dist/` tree to the hosted demo.

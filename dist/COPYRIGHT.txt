@@ -1,0 +1,5 @@
+Text Hypergraph
+Copyright (c) 2026 Sean Cheren. All rights reserved.
+
+Third-party software and corpora are subject to their respective terms,
+listed in licenses.html.

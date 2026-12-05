@@ -1,5 +1,6 @@
 AddType text/javascript .mjs
 AddType application/gzip .gz
+AddType text/plain .LICENSE
 RemoveEncoding .gz
 
 RewriteEngine On
