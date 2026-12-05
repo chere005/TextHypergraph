@@ -78,10 +78,11 @@ const compositeFragment = `#version 300 es
   uniform sampler2D density;
   uniform vec4 paint;
   uniform float exposure;
+  uniform vec2 outputSize;
   out vec4 color;
 
   void main() {
-    float count = texelFetch(density, ivec2(gl_FragCoord.xy), 0).r;
+    float count = texture(density, gl_FragCoord.xy / outputSize).r;
     float alpha = paint.a * (1.0 - exp(-count * exposure));
     color = vec4(paint.rgb * alpha, alpha);
   }`;
@@ -131,7 +132,7 @@ function makeResources(gl) {
   const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const floatTarget = gl.getExtension('EXT_color_buffer_float');
   const composite = floatTarget ? makeProgram(gl, compositeVertex, compositeFragment) : null;
-  const compositeUniforms = composite ? locations(gl, composite, ['density', 'paint', 'exposure']) : null;
+  const compositeUniforms = composite ? locations(gl, composite, ['density', 'paint', 'exposure', 'outputSize']) : null;
   gl.bindVertexArray(array);
   gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
   gl.enableVertexAttribArray(0);
@@ -159,8 +160,10 @@ function densityTarget(gl, resources, width, height) {
   const texture = gl.createTexture();
   if (framebuffer && texture) {
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, width, height, 0, gl.RED, gl.HALF_FLOAT, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
@@ -246,9 +249,15 @@ export function createFullCollectionGL(canvas) {
     const opacity = Math.min(1, Math.max(0, options.opacity ?? 1));
     const zoom = view.scale / (Math.min(view.width, view.height) * 0.43);
     const complexity = Math.max(1, Math.sqrt(geometry.indices.length / 120000) / Math.max(1, zoom));
-    const target = geometry.indices.length > 30000 ? densityTarget(gl, resources, gl.drawingBufferWidth, gl.drawingBufferHeight) : null;
+    const outputWidth = gl.drawingBufferWidth;
+    const outputHeight = gl.drawingBufferHeight;
+    // The dense layer reaches full count at every frame. A smaller target
+    // reduces raster work while preserving full-size point and highlight layers.
+    const rasterScale = geometry.indices.length > 2_000_000 ? 0.55 : 1;
+    const target = geometry.indices.length > 30000 ? densityTarget(gl, resources,
+      Math.max(1, Math.round(outputWidth * rasterScale)), Math.max(1, Math.round(outputHeight * rasterScale))) : null;
     const { program, array, indices, uniforms } = resources;
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.viewport(0, 0, target?.width ?? outputWidth, target?.height ?? outputHeight);
     gl.enable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target?.framebuffer ?? null);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -265,6 +274,7 @@ export function createFullCollectionGL(canvas) {
       pass(gl, uniforms, 2, colors.wires, 1);
       gl.drawElements(gl.LINES, geometry.indices.length, gl.UNSIGNED_INT, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, outputWidth, outputHeight);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.disable(gl.BLEND);
       gl.useProgram(resources.composite);
@@ -274,8 +284,9 @@ export function createFullCollectionGL(canvas) {
       const paint = colors.wires;
       const composite = resources.compositeUniforms;
       gl.uniform1i(composite.density, 0);
-      gl.uniform1f(composite.exposure, 0.13 * Math.sqrt(dpr) / complexity);
+      gl.uniform1f(composite.exposure, 0.13 * rasterScale * Math.sqrt(dpr) / complexity);
       gl.uniform4f(composite.paint, paint[0], paint[1], paint[2], opacity * 0.63);
+      gl.uniform2f(composite.outputSize, outputWidth, outputHeight);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindTexture(gl.TEXTURE_2D, null);
       gl.useProgram(program);
