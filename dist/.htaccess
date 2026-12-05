@@ -1,2 +1,9 @@
 AddType text/javascript .mjs
+AddType application/gzip .gz
 RemoveEncoding .gz
+
+RewriteEngine On
+RewriteOptions AllowNoSlash
+# The hosting proxy terminates TLS before Apache handles DirectorySlash.
+RewriteCond %{REQUEST_URI} =/text
+RewriteRule ^.*$ https://seancheren.com/text/ [R=301,L]
