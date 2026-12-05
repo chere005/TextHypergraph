@@ -30,7 +30,7 @@ The Japanese samples are *The Spider’s Thread*, *The Nose*, and *Ten Nights of
 ```sh
 node --test tests/*.test.mjs
 node tools/run-samples.mjs
-python3 -m http.server 8782 --bind 127.0.0.1 --directory dist
+python3 tools/serve.py
 ```
 
 The static site has no runtime APIs. The bundled English tagger is licensed under the MIT license. [Compromise](https://github.com/spencermountain/compromise)
